@@ -1,0 +1,11 @@
+# Findora Memory — tested on Python 3.11 and 3.12 (Windows / macOS / Linux)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pydantic>=2.6
+SQLAlchemy>=2.0.25
+rapidfuzz>=3.6            # typo-tolerant item matching in questions ("wallat" -> wallet)
+Pillow>=10.0              # image validation, EXIF stripping, thumbnails
+cryptography>=42          # optional encryption of stored photos
+tzdata>=2024.1            # time-zone data (needed on Windows)
+httpx>=0.27

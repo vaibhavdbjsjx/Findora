@@ -1,0 +1,125 @@
+# FindoraAI vocabulary — what the open-vocabulary detector (YOLOE-26) looks for.
+#
+# Every class has several "prompts". At build time their CLIP text embeddings are
+# averaged ("prompt ensembling"), which is much more robust than a single word.
+# The vocabulary is baked into the ONNX model by:
+#     python -m findora_vision build-model --size s
+# (needs the optional training extras: pip install -r requirements-train.txt)
+#
+# kind:  target  -> personal items we remember (keys, wallet, ...)
+#        hand    -> used for hand-object interaction
+#        face    -> blurred in every stored snapshot (privacy)
+#        anchor  -> furniture used to describe *where* an item was left
+#
+# conf:  per-class confidence threshold used at runtime (can also be overridden
+#        in config/vision.yaml without rebuilding the model).
+
+classes:
+  # ---------------- personal items ----------------
+  - label: keys
+    kind: target
+    display: Keys
+    icon: "🔑"
+    conf: 0.20
+    prompts: ["keys", "a bunch of keys", "house keys", "car key", "keychain with keys", "metal key"]
+  - label: wallet
+    kind: target
+    display: Wallet
+    icon: "👛"
+    conf: 0.25
+    prompts: ["wallet", "leather wallet", "bifold wallet", "purse", "money wallet"]
+  - label: phone
+    kind: target
+    display: Phone
+    icon: "📱"
+    conf: 0.30
+    prompts: ["mobile phone", "smartphone", "cell phone"]
+  - label: glasses
+    kind: target
+    display: Glasses
+    icon: "👓"
+    conf: 0.30
+    prompts: ["eyeglasses", "spectacles", "sunglasses"]
+  - label: remote
+    kind: target
+    display: TV Remote
+    icon: "📺"
+    conf: 0.30
+    prompts: ["remote control", "tv remote"]
+  - label: earbuds
+    kind: target
+    display: Earbuds
+    icon: "🎧"
+    conf: 0.30
+    prompts: ["wireless earbuds", "earbuds charging case", "earphones"]
+  - label: watch
+    kind: target
+    display: Watch
+    icon: "⌚"
+    conf: 0.30
+    prompts: ["wristwatch", "smartwatch"]
+  - label: bag
+    kind: target
+    display: Bag
+    icon: "🎒"
+    conf: 0.35
+    prompts: ["handbag", "backpack", "shoulder bag"]
+
+  # ---------------- interaction / privacy ----------------
+  - label: hand
+    kind: hand
+    display: Hand
+    conf: 0.25
+    prompts: ["hand", "human hand", "palm of a hand"]
+  - label: face
+    kind: face
+    display: Face
+    conf: 0.30
+    prompts: ["human face", "face"]
+
+  # ---------------- places (anchors) ----------------
+  - label: table
+    kind: anchor
+    display: table
+    conf: 0.35
+    prompts: ["table", "dining table", "coffee table"]
+  - label: desk
+    kind: anchor
+    display: desk
+    conf: 0.35
+    prompts: ["desk", "office desk", "study table"]
+  - label: sofa
+    kind: anchor
+    display: sofa
+    conf: 0.35
+    prompts: ["sofa", "couch"]
+  - label: bed
+    kind: anchor
+    display: bed
+    conf: 0.35
+    prompts: ["bed"]
+  - label: chair
+    kind: anchor
+    display: chair
+    conf: 0.40
+    prompts: ["chair"]
+  - label: shelf
+    kind: anchor
+    display: shelf
+    conf: 0.35
+    prompts: ["shelf", "bookshelf", "wall shelf"]
+  - label: cabinet
+    kind: anchor
+    display: cabinet
+    conf: 0.35
+    prompts: ["cabinet", "cupboard", "drawer"]
+  - label: counter
+    kind: anchor
+    display: kitchen counter
+    conf: 0.35
+    prompts: ["kitchen counter", "countertop"]
+  - label: nightstand
+    kind: anchor
+    display: nightstand
+    conf: 0.35
+    prompts: ["nightstand", "bedside table"]

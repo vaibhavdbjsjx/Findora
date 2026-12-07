@@ -1,0 +1,10 @@
+# OPTIONAL — only needed to change the vocabulary (build-model) or fine-tune on your
+# own photos (train). Large download (PyTorch). Not needed to run the app.
+-r requirements.txt
+ultralytics>=8.4.200
+onnx>=1.16
+onnxslim>=0.1.40
+transformers>=4.40         # only for re-exporting the item fingerprint model (build-embedder)
+safetensors>=0.4
+# The YOLOE text encoder needs OpenAI-CLIP from GitHub (requires git):
+git+https://github.com/ultralytics/CLIP.git

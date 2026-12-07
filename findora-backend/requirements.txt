@@ -1,0 +1,22 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+python-multipart
+
+# Findora Vision + Findora Memory (installed from the sibling folders)
+-e ../findora-memory
+-e ../findora-vision
+
+# Version pins that keep everything compatible:
+# - mediapipe (hand detection) needs protobuf 4.x; newer onnx versions need protobuf 6+, so onnx stays < 1.18
+# - only the DirectML build of onnxruntime (GPU on Windows). Never also install plain "onnxruntime":
+#   both use the same folder and the plain one removes GPU support.
+protobuf>=4.25.3,<5
+onnx>=1.16,<1.18
+onnxruntime-directml==1.24.4
+
+# needed only for the legacy /detect route (yolov8n / best.pt)
+ultralytics
+mediapipe
+numpy

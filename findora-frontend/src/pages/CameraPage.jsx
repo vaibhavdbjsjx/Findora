@@ -1,0 +1,401 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertCircle, Camera, Hand, ImageUp, Loader2, MapPin, Navigation, ScanSearch, Sparkles, Video, VideoOff } from "lucide-react";
+import { detectPhoto, pct, visionSocketUrl } from "../api";
+import { EmptyState, EventBadge } from "../components/ui";
+
+const STATUS = {
+  in_hand: { text: "In hand", color: "#22c55e" },
+  placed: { text: "Placed", color: "#a78bfa" },
+  seen: { text: "Seen", color: "#a78bfa" },
+  idle: { text: "Tracking", color: "#94a3b8" },
+};
+
+// The server marks items that don't count (e.g. not in a hand while "Only items in my hand" is on)
+// with relevant=false. Those are not saved, so they are not shown either.
+const shownItems = (items) => (items || []).filter((it) => it.visible !== false && it.relevant !== false);
+
+function drawResult(canvas, result) {
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const lw = Math.max(2, canvas.width / 320);
+  const fontPx = Math.max(13, Math.round(canvas.width / 48));
+  ctx.lineWidth = lw;
+  ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  for (const h of result.hands || []) {
+    const [x1, y1, x2, y2] = h.bbox;
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.setLineDash([]);
+  }
+  for (const it of shownItems(result.items)) {
+    const [x1, y1, x2, y2] = it.bbox;
+    const color = (STATUS[it.status] || STATUS.seen).color;
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x1, y1, x2 - x1, y2 - y1, lw * 3);
+    else ctx.rect(x1, y1, x2 - x1, y2 - y1);
+    ctx.stroke();
+    const label = `${it.display || it.label}  ${pct(it.confidence)}%`;
+    const tw = ctx.measureText(label).width + 14;
+    const th = fontPx + 10;
+    const ty = y1 - th - 2 < 0 ? y1 + 2 : y1 - th - 2;
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, ty, tw, th);
+    ctx.fillStyle = "#1e1035";
+    ctx.fillText(label, x1 + 7, ty + th - 7);
+  }
+}
+
+export default function CameraPage() {
+  const videoRef = useRef(null);
+  const overlayRef = useRef(null);
+  const grabRef = useRef(null);
+  const streamRef = useRef(null);
+  const wsRef = useRef(null);
+  const fileRef = useRef(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const [room, setRoom] = useState(() => localStorage.getItem("roomName") || "Living Room");
+  const [handOnly, setHandOnly] = useState(true);
+  const [onlyMine, setOnlyMine] = useState(() => localStorage.getItem("onlyMine") === "true");
+  // GPS: off by default; the position is only read while this page is open and the switch is on
+  const [gpsOn, setGpsOn] = useState(() => localStorage.getItem("gpsOn") === "true");
+  const [gpsFix, setGpsFix] = useState(null); // {lat, lon, accuracy_m}
+  const [gpsError, setGpsError] = useState("");
+  const gpsRef = useRef(null);
+  const [items, setItems] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [stats, setStats] = useState("");
+  const [photo, setPhoto] = useState(null); // analysed photo (data URL)
+  const [busy, setBusy] = useState(false);
+
+  const addEvents = (evs) => {
+    if (!evs?.length) return;
+    const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    setEvents((prev) => [...evs.map((e) => ({ ...e, _at: at })).reverse(), ...prev].slice(0, 30));
+  };
+
+  const sendFrame = () => {
+    const ws = wsRef.current;
+    const video = videoRef.current;
+    const grab = grabRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !video || !video.videoWidth) return;
+    grab.width = video.videoWidth;
+    grab.height = video.videoHeight;
+    grab.getContext("2d").drawImage(video, 0, 0);
+    grab.toBlob((b) => b && b.arrayBuffer().then((buf) => ws.readyState === WebSocket.OPEN && ws.send(buf)), "image/jpeg", 0.8);
+  };
+
+  const stopCamera = () => {
+    if (wsRef.current) {
+      wsRef.current.onclose = null;
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    const ov = overlayRef.current;
+    if (ov) ov.getContext("2d").clearRect(0, 0, ov.width, ov.height);
+    setCameraOn(false);
+    setStats("");
+  };
+
+  const startCamera = async () => {
+    setError("");
+    setPhoto(null);
+    setStarting(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" },
+      });
+      streamRef.current = stream;
+      const video = videoRef.current;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      setCameraOn(true);
+
+      const ws = new WebSocket(visionSocketUrl(room, handOnly, onlyMine));
+      ws.binaryType = "arraybuffer";
+      wsRef.current = ws;
+      ws.onopen = () => {
+        setStats("Connected — analysing…");
+        if (gpsRef.current) ws.send(JSON.stringify({ type: "config", gps: gpsRef.current }));
+        const waitForVideo = () => (video.videoWidth ? sendFrame() : setTimeout(waitForVideo, 100));
+        waitForVideo();
+      };
+      ws.onmessage = (m) => {
+        const r = JSON.parse(m.data);
+        if (r.type === "result") {
+          const ov = overlayRef.current;
+          if (ov && video.videoWidth) {
+            ov.width = video.videoWidth;
+            ov.height = video.videoHeight;
+            drawResult(ov, r);
+          }
+          setItems(shownItems(r.items));
+          addEvents(r.events);
+          setStats(`${(r.fps || 0).toFixed(1)} fps · ${Math.round(r.inference_ms || 0)} ms`);
+          sendFrame();
+        } else if (r.type === "error") {
+          setError(r.message);
+          setTimeout(sendFrame, 500);
+        }
+      };
+      ws.onerror = () => setError("Lost connection to FindOra Vision — is the backend running?");
+      ws.onclose = () => {
+        if (wsRef.current === ws) setError("Vision connection closed.");
+      };
+    } catch {
+      stopCamera();
+      setError(
+        window.isSecureContext
+          ? "Camera access was blocked or no camera was found. You can still upload a photo."
+          : "Live camera needs HTTPS or localhost. Open this page on the laptop, or upload a photo instead."
+      );
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  // Tell the server when the room / hand-only / only-my-items setting changes mid-stream
+  useEffect(() => {
+    localStorage.setItem("roomName", room);
+    localStorage.setItem("onlyMine", String(onlyMine));
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "config", hand_only: handOnly, only_registered: onlyMine, camera_name: room }));
+    }
+  }, [room, handOnly, onlyMine]);
+
+  useEffect(() => stopCamera, []);
+
+  // Follow the device position while "Save my location" is on
+  useEffect(() => {
+    localStorage.setItem("gpsOn", String(gpsOn));
+    if (!gpsOn) {
+      gpsRef.current = null;
+      setGpsFix(null);
+      setGpsError("");
+      return undefined;
+    }
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setGpsError("Location needs the https link (or localhost) and a browser with GPS support.");
+      return undefined;
+    }
+    setGpsError("");
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const fix = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy_m: Math.round(pos.coords.accuracy) };
+        gpsRef.current = fix;
+        setGpsFix(fix);
+        setGpsError("");
+      },
+      (err) =>
+        setGpsError(
+          err.code === err.PERMISSION_DENIED
+            ? "Location permission was blocked. Allow it in the browser's site settings to save where things are."
+            : "Can't get your location right now. Memories are still saved, just without GPS."
+        ),
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [gpsOn]);
+
+  // Keep the live camera session up to date with the latest position (null = stop saving it)
+  useEffect(() => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "config", gps: gpsFix }));
+  }, [gpsFix]);
+
+  const handlePhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    stopCamera();
+    setError("");
+    setBusy(true);
+    try {
+      const r = await detectPhoto(file, room, handOnly, onlyMine, gpsRef.current);
+      setPhoto(r.annotated_jpeg_b64 ? `data:image/jpeg;base64,${r.annotated_jpeg_b64}` : URL.createObjectURL(file));
+      const found = shownItems(r.items);
+      setItems(found);
+      addEvents(r.events);
+      setStats(
+        found.length
+          ? `${found.length} item(s) found in ${Math.round(r.inference_ms || 0)} ms — saved to memory`
+          : (r.items || []).length
+            ? onlyMine
+              ? "Nothing here matched your registered items (or it wasn't in a hand)."
+              : "No item in a hand in this photo. Turn off “Only items in my hand” to save everything."
+            : "Nothing found in this photo."
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <canvas ref={grabRef} hidden />
+      <div className="section-head">
+        <div>
+          <h1 className="page-title">Camera</h1>
+          <p className="subtitle">Hold your keys or wallet in view — FindOra remembers where you put them down.</p>
+        </div>
+      </div>
+
+      <div className="split">
+        <div className="card">
+          <div className="viewer">
+            <video ref={videoRef} autoPlay playsInline muted hidden={!cameraOn} />
+            <canvas ref={overlayRef} hidden={!cameraOn} />
+            {photo && !cameraOn && <img src={photo} alt="Analysed photo" />}
+            {cameraOn && (
+              <span className="live-pill">
+                <span className="live-dot" /> LIVE · {room}
+              </span>
+            )}
+            {!cameraOn && !photo && (
+              <div className="viewer-empty">
+                {busy || starting ? <Loader2 size={34} className="spin" /> : <Camera size={34} />}
+                <strong>{busy ? "Analysing photo…" : starting ? "Starting camera…" : "Camera is off"}</strong>
+                {!busy && !starting && <span className="small">Start the live camera or upload a photo to detect items.</span>}
+              </div>
+            )}
+          </div>
+
+          <div className="toolbar">
+            {!cameraOn ? (
+              <button type="button" className="btn btn-primary" onClick={startCamera} disabled={starting}>
+                <Video size={17} /> Start camera
+              </button>
+            ) : (
+              <button type="button" className="btn btn-danger" onClick={stopCamera}>
+                <VideoOff size={17} /> Stop camera
+              </button>
+            )}
+            <button type="button" className="btn btn-soft" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? <Loader2 size={17} className="spin" /> : <ImageUp size={17} />} Upload photo
+            </button>
+            <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} hidden />
+            {stats && <span className="small muted" style={{ marginLeft: "auto" }}>{stats}</span>}
+          </div>
+
+          {error && (
+            <div className="alert alert-error" style={{ marginTop: 14 }}>
+              <AlertCircle size={18} />
+              {error}
+            </div>
+          )}
+
+          <div className="settings">
+            <label className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14, color: "var(--text-2)" }}>
+              <MapPin size={16} color="var(--primary-2)" /> Room
+              <input className="input input-sm" style={{ width: 160 }} value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Room name" />
+            </label>
+            <label className="switch" title="Recommended. Saves an item only when it is in your hand, which avoids most wrong detections.">
+              <input type="checkbox" checked={handOnly} onChange={(e) => setHandOnly(e.target.checked)} />
+              Only items in my hand (recommended)
+            </label>
+            <label className="switch" title="Ignore everything that doesn't look like one of the items you registered on the My Items page.">
+              <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+              Only my registered items
+            </label>
+            <label className="switch" title="Also save the GPS position of this phone/laptop with each memory, so you can find things on a map.">
+              <input type="checkbox" checked={gpsOn} onChange={(e) => setGpsOn(e.target.checked)} />
+              Save my location (GPS)
+            </label>
+            {gpsOn && (gpsError || gpsFix) && (
+              <span className="small" style={{ width: "100%", color: gpsError ? "var(--danger)" : "var(--text-2)" }}>
+                {gpsError || (
+                  <>
+                    <Navigation size={13} style={{ verticalAlign: "-2px" }} /> Location on — accurate to about {gpsFix.accuracy_m} m
+                  </>
+                )}
+              </span>
+            )}
+            {onlyMine && (
+              <span className="small muted" style={{ width: "100%" }}>
+                Uses the items from <Link to="/items">My Items</Link>. With nothing registered, this switch has no effect.
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="stack" style={{ gap: 20 }}>
+          <div className="card">
+            <div className="card-title">
+              <ScanSearch size={18} /> Detected now
+            </div>
+            {items.length === 0 ? (
+              <p className="small muted" style={{ margin: 0 }}>
+                Nothing detected yet. Pick up your keys or wallet in front of the camera.
+              </p>
+            ) : (
+              <div className="stack" style={{ gap: 8 }}>
+                {items.map((item, i) => {
+                  const st = STATUS[item.status] || STATUS.seen;
+                  return (
+                    <div className="list-row" key={item.track_id ?? `${item.label}-${i}`}>
+                      <span className="dot" style={{ background: st.color }} />
+                      <div className="grow">
+                        <div style={{ fontWeight: 700 }}>{item.display || item.label}</div>
+                        <div className="small muted">
+                          {st.text}
+                          {item.track_id != null && ` · #${item.track_id}`}
+                        </div>
+                      </div>
+                      <span className="badge badge-success">{pct(item.confidence)}%</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-title">
+              <Sparkles size={18} /> Saved to memory
+            </div>
+            {events.length === 0 ? (
+              <EmptyState icon={Hand} title="No events yet">
+                Picking up, putting down or carrying an item away is saved here automatically.
+              </EmptyState>
+            ) : (
+              <div className="feed">
+                {events.map((ev) => (
+                  <div className="feed-row" key={ev.event_id}>
+                    {ev.crop_jpeg_b64 ? (
+                      <img src={`data:image/jpeg;base64,${ev.crop_jpeg_b64}`} alt="" />
+                    ) : (
+                      <span className="feed-icon">
+                        <Hand size={18} />
+                      </span>
+                    )}
+                    <div className="grow" style={{ minWidth: 0, flex: 1 }}>
+                      <div className="row" style={{ gap: 6 }}>
+                        <strong>{ev.display_name || ev.label}</strong>
+                        <EventBadge type={ev.event_type} />
+                      </div>
+                      <div className="small muted">
+                        {ev.location?.description ? `${ev.location.description} · ` : ""}
+                        {ev._at}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

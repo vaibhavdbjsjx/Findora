@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "inputs": [
+    { "id": "question", "type": "promptString", "description": "Ask Findora Memory", "default": "Where did I leave my keys?" }
+  ],
+  "configurations": [
+    { "name": "Memory server + demo data (http://localhost:8001)", "type": "debugpy", "request": "launch", "module": "findora_memory", "args": ["serve", "--seed-demo"], "cwd": "${workspaceFolder}", "console": "integratedTerminal", "justMyCode": true },
+    { "name": "Memory server", "type": "debugpy", "request": "launch", "module": "findora_memory", "args": ["serve"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Ask a question", "type": "debugpy", "request": "launch", "module": "findora_memory", "args": ["ask", "${input:question}"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Load demo data", "type": "debugpy", "request": "launch", "module": "findora_memory", "args": ["seed"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Run tests", "type": "debugpy", "request": "launch", "module": "pytest", "args": ["-q"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Test report (TEST_REPORT.md)", "type": "debugpy", "request": "launch", "module": "findora_memory", "args": ["test-report"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "System test (needs memory + vision running)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/scripts/system_test.py", "cwd": "${workspaceFolder}", "console": "integratedTerminal" }
+  ]
+}

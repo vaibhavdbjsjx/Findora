@@ -1,0 +1,14 @@
+# Findora Vision runtime — no PyTorch needed (the model runs on ONNX Runtime).
+# Tested on Python 3.11 and 3.12 (Windows / macOS / Linux).
+numpy>=1.26
+opencv-contrib-python>=4.10                     # contrib build = the one MediaPipe uses (do NOT also install opencv-python)
+onnxruntime>=1.20 ; sys_platform != "win32"     # macOS uses Apple Neural Engine/GPU via CoreML automatically
+onnxruntime-directml>=1.20 ; sys_platform == "win32"   # Windows: runs on ANY GPU (Intel/AMD/NVIDIA) via DirectML, CPU fallback
+mediapipe>=0.10.14                              # hand landmarks (optional — falls back to the detector's "hand" class)
+pydantic>=2.6
+PyYAML>=6.0
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+httpx>=0.27
+cryptography>=42                                # self-signed HTTPS so phone browsers can stream their camera

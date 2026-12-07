@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "inputs": [
+    { "id": "phoneUrl", "type": "promptString", "description": "Phone camera URL (IP Webcam: http://PHONE-IP:8080/video, DroidCam: http://PHONE-IP:4747/video)", "default": "http://192.168.1.5:8080/video" },
+    { "id": "room", "type": "promptString", "description": "Room name for the memories", "default": "Living Room" }
+  ],
+  "configurations": [
+    { "name": "Live camera (webcam)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["live", "--room", "${input:room}"], "cwd": "${workspaceFolder}", "console": "integratedTerminal", "justMyCode": true },
+    { "name": "Live camera (phone over Wi-Fi)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["live", "--source", "${input:phoneUrl}", "--room", "${input:room}"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Web console + API (http://localhost:8002)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["serve"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Web console over HTTPS (phone browser camera)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["serve", "--https"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Server camera stream (webcam -> /vision/stream.mjpg)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["serve", "--source", "0"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Detect sample photos", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["detect", "samples/hand_holding_keys.jpg", "samples/hand_with_wallet.jpg", "samples/keys_on_table.jpg", "samples/hand_holding_phone.jpg"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Doctor (check installation)", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["doctor"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Benchmark model speed", "type": "debugpy", "request": "launch", "module": "findora_vision", "args": ["bench"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" },
+    { "name": "Run tests", "type": "debugpy", "request": "launch", "module": "pytest", "args": ["-q"], "cwd": "${workspaceFolder}", "console": "integratedTerminal" }
+  ]
+}

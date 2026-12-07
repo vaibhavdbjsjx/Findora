@@ -1,0 +1,2 @@
+findora-vision/models/*.onnx filter=lfs diff=lfs merge=lfs -text
+findora-vision/models/*.task filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Findora Memory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;1,8..60,500;1,8..60,600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f5f4ee; --sunk: #efede5;
+    --border: #e8e6dc; --border-2: #d6d3c6;
+    --text: #141413; --muted: #6b6a63; --faint: #8a887f;
+    --accent: #d97757; --accent-strong: #c15f3c; --accent-tint: #fbeee8;
+    --good: #4c8c5b; --warn: #c9832e; --info: #5b7fb8; --bad: #b5453a;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif; --r: 18px;
+    --shadow: 0 1px 2px rgba(20, 20, 19, 0.04), 0 10px 30px rgba(20, 20, 19, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; min-height: 100vh;
+    background-image: radial-gradient(1000px 520px at 50% -12%, rgba(217, 119, 87, 0.12), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 20px 40px; }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .logo { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); box-shadow: 0 6px 18px rgba(217, 119, 87, 0.35); }
+  .logo svg { width: 24px; height: 24px; }
+  .brand h1 { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand h1 span { color: var(--accent-strong); }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; color: var(--muted); text-decoration: none; box-shadow: 0 1px 2px rgba(20, 20, 19, 0.04); }
+  .chip b { color: var(--text); font-weight: 600; }
+  a.chip:hover { border-color: var(--accent); color: var(--accent-strong); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(76, 140, 91, 0.18); animation: blink 2s infinite; }
+  @keyframes blink { 50% { opacity: 0.45; } }
+
+  .hero { text-align: center; padding: 50px 0 22px; }
+  .hero h2 { margin: 0 0 10px; font-family: var(--serif); font-size: clamp(32px, 4.8vw, 54px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.06; }
+  .hero h2 em { font-style: italic; color: var(--accent); }
+  .hero p { margin: 0 auto 28px; color: var(--muted); font-size: 16px; max-width: 580px; line-height: 1.6; }
+  .ask { position: relative; max-width: 780px; margin: 0 auto; border-radius: 20px; background: var(--surface); border: 1px solid var(--border-2); box-shadow: 0 2px 4px rgba(20, 20, 19, 0.04), 0 18px 50px rgba(217, 119, 87, 0.12); transition: border-color 0.2s, box-shadow 0.2s; }
+  .ask:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(217, 119, 87, 0.16), 0 18px 50px rgba(217, 119, 87, 0.16); }
+  .ask form { display: flex; align-items: center; gap: 8px; padding: 8px; }
+  .ask input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; color: var(--text); font: 500 17px var(--font); padding: 12px 12px; }
+  .ask input::placeholder { color: var(--faint); }
+  .iconbtn { width: 46px; height: 46px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); display: grid; place-items: center; cursor: pointer; transition: 0.2s; font: 600 15px var(--font); }
+  .iconbtn:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-tint); }
+  .iconbtn.rec { color: #fff; background: var(--accent); border-color: var(--accent); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(217, 119, 87, 0.5); } 100% { box-shadow: 0 0 0 12px rgba(217, 119, 87, 0); } }
+  .iconbtn svg { width: 20px; height: 20px; }
+  .go { height: 46px; padding: 0 24px; border: 0; border-radius: 13px; cursor: pointer; font: 600 15px var(--font); color: #fff; background: var(--accent); box-shadow: 0 6px 16px rgba(217, 119, 87, 0.35); transition: background 0.2s, transform 0.15s; }
+  .go:hover { background: var(--accent-strong); transform: translateY(-1px); }
+  .sugg { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px auto 0; max-width: 820px; }
+  .sugg button { border: 1px solid var(--border); background: var(--surface); color: var(--muted); padding: 8px 14px; border-radius: 999px; font: 500 13px var(--font); cursor: pointer; transition: 0.2s; }
+  .sugg button:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-tint); }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow); }
+  .answer { display: none; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; margin: 28px auto 0; max-width: 1100px; overflow: hidden; text-align: left; animation: rise 0.5s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .answer.show { display: grid; }
+  .answer.noimg { grid-template-columns: 1fr; }
+  .photo { position: relative; background: #1f1e1d; min-height: 260px; }
+  .photo img { display: block; width: 100%; height: 100%; max-height: 460px; object-fit: contain; }
+  .photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .photo .tag { position: absolute; right: 14px; bottom: 14px; padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; background: rgba(255, 255, 255, 0.92); color: var(--text); }
+  .abody { padding: 28px 30px; display: flex; flex-direction: column; gap: 16px; }
+  .abody .q { color: var(--muted); font-size: 13.5px; font-style: italic; }
+  .abody .a { font-family: var(--serif); font-size: 21px; line-height: 1.5; font-weight: 500; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; }
+  .meta span { font-size: 12.5px; padding: 7px 11px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); color: #3d3d3a; }
+  .conf { display: flex; align-items: center; gap: 12px; margin-top: auto; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .conf svg { width: 46px; height: 46px; flex: none; transform: rotate(-90deg); }
+  .conf b { font-size: 14px; color: var(--text); }
+  .others { display: flex; gap: 8px; overflow-x: auto; }
+  .others img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; border: 2px solid transparent; cursor: pointer; opacity: 0.7; transition: 0.2s; }
+  .others img.on, .others img:hover { opacity: 1; border-color: var(--accent); }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 38px 0 18px; }
+  .stat { padding: 20px; }
+  .stat .v { font-family: var(--serif); font-size: 34px; font-weight: 600; letter-spacing: -0.02em; color: var(--text); }
+  .stat .l { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .stat .v small { font-size: 16px; color: var(--accent); font-weight: 600; }
+  .stat:first-child .v { color: var(--accent-strong); }
+  h3.sec { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 30px 2px 14px; font-size: 12.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .it { overflow: hidden; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; }
+  .it:hover { transform: translateY(-3px); border-color: var(--border-2); box-shadow: 0 2px 4px rgba(20, 20, 19, 0.05), 0 16px 40px rgba(20, 20, 19, 0.1); }
+  .it .img { position: relative; height: 170px; background: var(--sunk) center/cover no-repeat; }
+  .it .img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(20, 20, 19, 0.72)); }
+  .it .ico { position: absolute; left: 14px; bottom: 12px; z-index: 1; display: flex; align-items: center; gap: 10px; color: #fff; }
+  .it .ico i { font-style: normal; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px; background: rgba(255, 255, 255, 0.95); font-size: 20px; }
+  .it .ico b { font-family: var(--serif); font-size: 20px; font-weight: 600; }
+  .it .ico em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; background: rgba(255, 255, 255, 0.92); color: var(--accent-strong); padding: 3px 8px; border-radius: 999px; }
+  .it .st { position: absolute; right: 12px; top: 12px; z-index: 1; }
+  .it .bd { padding: 14px 16px 16px; }
+  .it .w { font-size: 14px; line-height: 1.45; }
+  .it .t { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .pill { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; padding: 6px 10px; border-radius: 999px; color: #fff; text-transform: uppercase; }
+  .p-likely_there { background: var(--good); } .p-carried_away { background: var(--warn); } .p-in_hand { background: var(--accent); }
+  .empty { text-align: center; color: var(--muted); padding: 36px 16px; font-size: 14px; line-height: 1.6; }
+  .empty code { background: var(--accent-tint); padding: 3px 7px; border-radius: 7px; color: var(--accent-strong); }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  select { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; font: 500 12.5px var(--font); text-transform: none; letter-spacing: 0; }
+  .timeline { padding: 8px 18px 18px; }
+  .day { margin-top: 16px; color: var(--accent-strong); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .row { display: grid; grid-template-columns: 70px 52px 1fr auto; gap: 14px; align-items: center; padding: 11px 6px; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row .tm { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .row img, .row .ph { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: var(--sunk); border: 1px solid var(--border); }
+  .row .tx { font-size: 14px; line-height: 1.4; }
+  .row .tx small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ev { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; padding: 5px 9px; border-radius: 999px; text-transform: uppercase; }
+  .e-put_down { color: #2f6b3e; background: #e6f1e8; } .e-picked_up { color: var(--accent-strong); background: var(--accent-tint); }
+  .e-carried_away { color: #8a5a17; background: #f8eedc; } .e-seen { color: #3f5f91; background: #e8eef8; }
+  .more { display: block; margin: 12px auto 0; background: var(--surface); color: var(--text); border: 1px solid var(--border-2); border-radius: 12px; padding: 10px 18px; font: 600 13px var(--font); cursor: pointer; }
+  .more:hover { border-color: var(--accent); color: var(--accent-strong); }
+
+  .drawer-bg { position: fixed; inset: 0; background: rgba(20, 20, 19, 0.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: 0.25s; z-index: 20; }
+  .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--bg); border-left: 1px solid var(--border); transform: translateX(100%); transition: transform 0.3s cubic-bezier(.2, .8, .2, 1); z-index: 21; overflow-y: auto; box-shadow: -20px 0 60px rgba(20, 20, 19, 0.12); }
+  .drawer.open { transform: none; } .drawer-bg.open { opacity: 1; pointer-events: auto; }
+  .drawer .hd { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; background: rgba(250, 249, 245, 0.94); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); z-index: 1; }
+  .drawer .hd b { font-family: var(--serif); font-size: 21px; font-weight: 600; }
+  .drawer .ph { position: relative; background: #1f1e1d; }
+  .drawer .ph img { display: block; width: 100%; max-height: 340px; object-fit: contain; }
+  .drawer .ph canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .drawer .bdy { padding: 18px 20px 28px; }
+  .assess { padding: 14px 16px; border-radius: 14px; background: var(--accent-tint); border: 1px solid #f3d5c8; line-height: 1.55; font-size: 14.5px; color: #4a2a1d; }
+  .drawer .row { grid-template-columns: 62px 48px 1fr; }
+  .drawer .row .ev { display: none; }
+  .danger { margin-top: 22px; width: 100%; background: var(--surface); color: var(--bad); border: 1px solid #e9c3be; border-radius: 12px; padding: 11px; font: 600 13px var(--font); cursor: pointer; }
+  .danger:hover { background: #fbecea; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 30px); opacity: 0; transition: 0.35s; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border-2); border-left: 0; box-shadow: 0 20px 50px rgba(20, 20, 19, 0.16); font-size: 14px; max-width: calc(100vw - 32px); }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  .toast img { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; }
+  footer { margin-top: 36px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.7; }
+  footer a { color: var(--accent-strong); }
+  @media (max-width: 900px) { .answer.show { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .wrap { padding: 16px 14px 30px; } .row { grid-template-columns: 52px 1fr; } .row .tm, .row .ev { display: none; } .ask input { font-size: 15px; } .go { padding: 0 14px; } .hero { padding-top: 30px; } .abody { padding: 20px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-6 6c0 4.5 6 12 6 12s6-7.5 6-12a6 6 0 0 0-6-6z"/><circle cx="12" cy="9" r="2.2" fill="#ffffff"/></svg></div>
+      <div><h1>Findora <span>Memory</span></h1><p>Your personal object memory</p></div>
+    </div>
+    <span class="chip"><span class="dot"></span><b id="liveTxt">Live</b></span>
+    <a class="chip" href="/docs" target="_blank" rel="noopener">API docs</a>
+    <a class="chip" href="/memory/export.csv">Export CSV</a>
+  </header>
+
+  <section class="hero">
+    <h2>Never lose your <em>keys</em> again.</h2>
+    <p>Ask in plain English. Findora remembers where every item was put down, picked up or carried away, with the photo to prove it.</p>
+    <div class="ask">
+      <form id="askForm" autocomplete="off">
+        <input id="q" placeholder="Where did I leave my keys?" maxlength="300" aria-label="Ask a question" />
+        <button type="button" class="iconbtn" id="mic" title="Ask with your voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="go" type="submit">Ask</button>
+      </form>
+    </div>
+    <div class="sugg" id="sugg"></div>
+
+    <div class="card answer" id="answer">
+      <div class="photo" id="aPhoto"><img id="aImg" alt="Evidence photo" /><canvas id="aCanvas"></canvas><div class="tag" id="aTag">MEMORY</div></div>
+      <div class="abody">
+        <div class="q" id="aQ"></div>
+        <div class="a" id="aText"></div>
+        <div class="meta" id="aMeta"></div>
+        <div class="others" id="aOthers"></div>
+        <div class="conf" id="aConf"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="stats">
+    <div class="card stat"><div class="v" id="sItems">0</div><div class="l">items tracked</div></div>
+    <div class="card stat"><div class="v" id="sToday">0</div><div class="l">memories today</div></div>
+    <div class="card stat"><div class="v" id="sSaved">0<small>%</small></div><div class="l">storage saved by merging</div></div>
+    <div class="card stat"><div class="v" id="sRooms">0</div><div class="l">rooms / cameras</div></div>
+  </div>
+
+  <h3 class="sec">Your items <span id="itemsHint" style="text-transform:none;letter-spacing:0;font-weight:500"></span></h3>
+  <div class="items" id="items"></div>
+
+  <h3 class="sec">Timeline
+    <span class="filters">
+      <select id="fItem"><option value="">All items</option></select>
+      <select id="fCam"><option value="">All rooms</option></select>
+      <select id="fEv"><option value="">All events</option><option value="put_down">Put down</option><option value="picked_up">Picked up</option><option value="carried_away">Carried away</option><option value="seen">Seen</option></select>
+    </span>
+  </h3>
+  <div class="card timeline" id="timeline"></div>
+
+  <footer>Photos are privacy-filtered (faces blurred, location metadata removed) and stay on this computer.<br />FindoraAI · Findora Memory · <a href="/docs" target="_blank" rel="noopener">REST API</a></footer>
+</div>
+
+<div class="drawer-bg" id="dbg"></div>
+<aside class="drawer" id="drawer" aria-label="Item details"></aside>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const API = "/memory";
+  const COLORS = { keys: "#D97757", wallet: "#6A9BCC", phone: "#788C5D", glasses: "#CC7AA6", remote: "#3E9E8F", earbuds: "#9B7BD4", watch: "#C9A227", bag: "#A0522D" };
+  const STATUS = { likely_there: "Likely there", carried_away: "Taken with you", in_hand: "In hand" };
+  const EV = { put_down: "Put down", picked_up: "Picked up", carried_away: "Carried away", seen: "Seen" };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  const color = (l) => COLORS[l] || "#D97757";
+  const state = { offset: 0, total: 0, memories: -1, items: [] };
+
+  async function api(path, opts) { const r = await fetch(API + path, opts); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText); return r.json(); }
+
+  // ---------- drawing a bounding box over a photo ----------
+  function drawBox(img, canvas, ev) {
+    const go = () => {
+      const W = img.clientWidth, H = img.clientHeight, d = devicePixelRatio || 1;
+      canvas.width = W * d; canvas.height = H * d; const g = canvas.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
+      if (!ev || !ev.bbox || !img.naturalWidth) return;
+      const s = Math.min(W / img.naturalWidth, H / img.naturalHeight), ox = (W - img.naturalWidth * s) / 2, oy = (H - img.naturalHeight * s) / 2;
+      const k = s * (img.naturalWidth / ev.frame_width);
+      const [x1, y1, x2, y2] = ev.bbox.map((v, i) => (i % 2 ? oy : ox) + v * k);
+      const c = color(ev.category || ev.label), L = Math.max(10, Math.min(34, 0.25 * Math.min(x2 - x1, y2 - y1)));
+      g.fillStyle = c + "10"; g.fillRect(x1, y1, x2 - x1, y2 - y1);
+      g.strokeStyle = c; g.lineWidth = 3; g.lineCap = "round"; g.shadowColor = c; g.shadowBlur = 14;
+      for (const [px, py, dx, dy] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) { g.beginPath(); g.moveTo(px + dx * L, py); g.lineTo(px, py); g.lineTo(px, py + dy * L); g.stroke(); }
+      g.shadowBlur = 0; g.font = "700 13px Inter, system-ui"; const t = `${ev.display_name} · ${Math.round(ev.confidence * 100)}%`, tw = g.measureText(t).width + 16;
+      const ty = y1 - 30 > 0 ? y1 - 30 : (y2 + 30 < H ? y2 + 6 : y1 + 6); g.fillStyle = c; g.beginPath(); g.roundRect ? g.roundRect(x1, ty, tw, 24, 12) : g.rect(x1, ty, tw, 24); g.fill(); g.fillStyle = "#ffffff"; g.fillText(t, x1 + 8, ty + 16.5);
+    };
+    if (img.complete && img.naturalWidth) go(); else img.onload = go;
+    window.addEventListener("resize", go, { passive: true });
+  }
+
+  // ---------- ask ----------
+  function ring(p) {
+    const r = 18, c = 2 * Math.PI * r, col = p >= 0.8 ? "#4c8c5b" : p >= 0.55 ? "#d97757" : "#b5453a";
+    return `<svg viewBox="0 0 46 46"><circle cx="23" cy="23" r="${r}" stroke="#ece9df" stroke-width="5" fill="none"/><circle cx="23" cy="23" r="${r}" stroke="${col}" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="${c * p} ${c}"/></svg>`;
+  }
+  function showEvidence(ev) {
+    const img = $("aImg");
+    if (!ev || !ev.snapshot_url) { $("answer").classList.add("noimg"); $("aPhoto").style.display = "none"; return; }
+    $("answer").classList.remove("noimg"); $("aPhoto").style.display = "";
+    img.src = ev.snapshot_url; $("aTag").textContent = `${(EV[ev.event_type] || "").toUpperCase()} · ${ev.camera_name.toUpperCase()}`;
+    drawBox(img, $("aCanvas"), ev);
+    $("aMeta").innerHTML = `<span>📍 ${esc(ev.where_text)}</span><span>🕒 ${esc(ev.when_text)}</span><span>⏱ ${esc(ev.ago_text)}</span>`;
+  }
+  async function ask(question) {
+    if (!question.trim()) return;
+    $("q").value = question;
+    try {
+      const d = await api("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+      $("answer").classList.remove("show"); void $("answer").offsetWidth; $("answer").classList.add("show");
+      $("aQ").textContent = "“" + d.question + "”"; $("aText").textContent = d.answer;
+      $("aMeta").innerHTML = ""; showEvidence(d.evidence[0]);
+      $("aOthers").innerHTML = d.evidence.length > 1 ? d.evidence.slice(0, 8).map((e, i) => `<img src="${e.thumb_url || e.snapshot_url}" data-i="${i}" class="${i ? "" : "on"}" title="${esc(e.display_name + " " + e.event_text + " " + e.when_text)}">`).join("") : "";
+      $("aOthers").onclick = (e) => { const i = e.target.dataset.i; if (i === undefined) return; document.querySelectorAll("#aOthers img").forEach((x) => x.classList.toggle("on", x === e.target)); showEvidence(d.evidence[+i]); };
+      $("aConf").innerHTML = d.confidence ? `${ring(d.confidence)}<div><b>${Math.round(d.confidence * 100)}% confident</b><br>${d.evidence[0]?.assessment ? esc(d.evidence[0].assessment.text) : "based on what the cameras saw"}</div>` : "";
+      renderSugg(d.suggestions);
+      $("answer").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) { toast(`Couldn't answer: ${esc(e.message)}`); }
+  }
+  function renderSugg(list) { $("sugg").innerHTML = list.map((s) => `<button type="button">${esc(s)}</button>`).join(""); }
+  $("sugg").onclick = (e) => { if (e.target.tagName === "BUTTON") ask(e.target.textContent); };
+  $("askForm").onsubmit = (e) => { e.preventDefault(); ask($("q").value); };
+  renderSugg(["Where did I leave my keys?", "Did I take my wallet with me?", "What's on the table?", "What did I put down last?", "When did I last pick up my phone?"]);
+
+  // voice input (Chrome / Edge / Safari)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) $("mic").style.display = "none";
+  else {
+    const rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true;
+    rec.onresult = (e) => { const t = Array.from(e.results).map((r) => r[0].transcript).join(""); $("q").value = t; if (e.results[e.results.length - 1].isFinal) ask(t); };
+    rec.onend = () => $("mic").classList.remove("rec");
+    $("mic").onclick = () => { try { rec.start(); $("mic").classList.add("rec"); } catch (e) { rec.stop(); } };
+  }
+
+  // ---------- items ----------
+  async function loadItems() {
+    const d = await api("/items"); state.items = d.items;
+    const box = $("items");
+    if (!d.items.length) { box.innerHTML = `<div class="card empty" style="grid-column:1/-1">No memories yet.<br>Start Findora Vision, pick up your keys and put them down, or load demo data with <code>python -m findora_memory seed</code></div>`; return; }
+    box.innerHTML = d.items.map((it) => {
+      const s = it.last_sighting, a = it.assessment, img = s && (s.crop_url || s.snapshot_url);
+      return `<div class="card it" data-label="${esc(it.label)}" style="--c:${color(it.category || it.label)}">
+        <div class="img" style="${img ? `background-image:url('${img}')` : ""}">
+          <div class="ico"><i>${esc(it.icon)}</i><b>${esc(it.display_name)}</b>${it.category && it.category !== it.label ? `<em>${esc(it.category)}</em>` : ""}</div>
+          ${a ? `<span class="pill st p-${a.status}">${STATUS[a.status] || ""}</span>` : ""}
+        </div>
+        <div class="bd"><div class="w">${s ? `${esc(EV[s.event_type])} ${esc(s.where_text)}` : "Not seen yet"}</div>
+        <div class="t">${s ? `${esc(s.when_text)} · ${esc(s.ago_text)}` : ""} · ${it.sightings} memor${it.sightings === 1 ? "y" : "ies"}</div></div></div>`;
+    }).join("");
+    $("itemsHint").textContent = "tap a card for its full history";
+    const fi = $("fItem"), cur = fi.value;
+    fi.innerHTML = `<option value="">All items</option>` + d.items.map((i) => `<option value="${esc(i.label)}">${esc(i.display_name)}</option>`).join(""); fi.value = cur;
+  }
+  $("items").onclick = (e) => { const c = e.target.closest(".it"); if (c) openItem(c.dataset.label); };
+
+  // ---------- drawer ----------
+  async function openItem(label) {
+    const d = await api(`/items/${encodeURIComponent(label)}`), h = d.history[0];
+    $("drawer").innerHTML = `<div class="hd"><b>${esc(d.icon)} ${esc(d.display_name)}</b><button class="iconbtn" id="dClose" aria-label="Close">✕</button></div>
+      ${h && h.snapshot_url ? `<div class="ph"><img id="dImg" src="${h.snapshot_url}" alt=""><canvas id="dCan"></canvas></div>` : ""}
+      <div class="bdy">${d.assessment ? `<div class="assess">${esc(d.assessment.text)}</div>` : ""}
+      <h3 class="sec" style="margin-top:22px">History · ${d.sightings} memories</h3>
+      ${d.history.map(rowHtml).join("")}
+      <button class="danger" id="dForget">Forget ${esc(d.display_name.toLowerCase())} — delete all memories &amp; photos</button></div>`;
+    $("drawer").classList.add("open"); $("dbg").classList.add("open");
+    if (h && h.snapshot_url) drawBox($("dImg"), $("dCan"), h);
+    $("dClose").onclick = closeDrawer;
+    $("dForget").onclick = async () => {
+      if (!confirm(`Permanently delete every memory and photo of your ${d.display_name.toLowerCase()}? This cannot be undone.`)) return;
+      try { await api(`/items/${encodeURIComponent(label)}`, { method: "DELETE" }); closeDrawer(); refresh(true); toast(`${d.display_name} forgotten`); } catch (e) { toast(esc(e.message)); }
+    };
+  }
+  function closeDrawer() { $("drawer").classList.remove("open"); $("dbg").classList.remove("open"); }
+  $("dbg").onclick = closeDrawer; document.addEventListener("keydown", (e) => e.key === "Escape" && closeDrawer());
+
+  // ---------- timeline ----------
+  function rowHtml(r) {
+    const t = new Date(r.last_seen);
+    return `<div class="row"><div class="tm">${t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</div>
+      ${r.thumb_url ? `<img src="${r.thumb_url}" alt="" loading="lazy">` : `<div class="ph"></div>`}
+      <div class="tx"><b style="color:${color(r.category || r.label)}">${esc(r.display_name)}</b> ${esc(r.event_text)} ${esc(r.where_text)}<small>${esc(r.ago_text)}${r.observations > 1 ? ` · seen ${r.observations}× (merged)` : ""} · ${Math.round(r.confidence * 100)}% sure</small></div>
+      <span class="ev e-${r.event_type}">${EV[r.event_type]}</span></div>`;
+  }
+  async function loadTimeline(reset = true) {
+    if (reset) state.offset = 0;
+    const p = new URLSearchParams({ limit: 25, offset: state.offset });
+    if ($("fItem").value) p.set("label", $("fItem").value);
+    if ($("fCam").value) p.set("camera", $("fCam").value);
+    if ($("fEv").value) p.set("event_type", $("fEv").value);
+    const d = await api("/sightings?" + p); state.total = d.total;
+    const box = $("timeline");
+    if (reset) box.innerHTML = "";
+    if (!d.results.length && reset) { box.innerHTML = `<div class="empty">No memories match these filters.</div>`; return; }
+    box.querySelector(".more")?.remove();
+    let lastDay = box.dataset.lastDay && !reset ? box.dataset.lastDay : "";
+    let html = "";
+    for (const r of d.results) {
+      const day = new Date(r.last_seen).toLocaleDateString([], { weekday: "long", day: "numeric", month: "short" });
+      if (day !== lastDay) { html += `<div class="day">${esc(day)}</div>`; lastDay = day; }
+      html += rowHtml(r);
+    }
+    box.insertAdjacentHTML("beforeend", html); box.dataset.lastDay = lastDay;
+    state.offset += d.results.length;
+    if (state.offset < state.total) { box.insertAdjacentHTML("beforeend", `<button class="more">Load more</button>`); box.querySelector(".more").onclick = () => loadTimeline(false); }
+  }
+  ["fItem", "fCam", "fEv"].forEach((id) => ($(id).onchange = () => loadTimeline(true)));
+
+  // ---------- stats + live refresh ----------
+  async function loadStats() {
+    const [s, c] = await Promise.all([api("/stats"), api("/cameras")]);
+    $("sItems").textContent = s.items; $("sToday").textContent = s.memories_today;
+    $("sSaved").innerHTML = `${Math.round(s.storage_saved_pct)}<small>%</small>`; $("sRooms").textContent = s.cameras;
+    const fc = $("fCam"), cur = fc.value;
+    fc.innerHTML = `<option value="">All rooms</option>` + c.cameras.map((x) => `<option value="${esc(x.camera_id)}">${esc(x.name)}</option>`).join(""); fc.value = cur;
+    return s;
+  }
+  function toast(html, img) {
+    const t = $("toast"); t.innerHTML = (img ? `<img src="${img}" alt="">` : "") + `<div>${html}</div>`; t.classList.add("show");
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 4200);
+  }
+  async function refresh(force = false) {
+    try {
+      const s = await loadStats();
+      const total = s.memories + s.observations;
+      if (force || total !== state.memories) {
+        const first = state.memories < 0; state.memories = total;
+        await Promise.all([loadItems(), loadTimeline(true)]);
+        if (!first && !force) {
+          const latest = (await api("/sightings?limit=1")).results[0];
+          if (latest) toast(`<b>New memory:</b> ${esc(latest.display_name)} ${esc(latest.event_text)} ${esc(latest.where_text)}`, latest.thumb_url);
+        }
+      }
+      $("liveTxt").textContent = "Live";
+    } catch (e) { $("liveTxt").textContent = "Offline"; }
+  }
+  refresh(true); setInterval(refresh, 4000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# Findora Vision configuration. Every key is optional — delete what you don't need.
+# Command-line flags (python -m findora_vision live --help) override these values.
+
+camera:
+  source: 0                 # 0 = laptop webcam | 1 = second camera | http://PHONE-IP:8080/video (IP Webcam app) | video.mp4
+  camera_id: cam-1
+  camera_name: Living Room  # the room this camera watches — used in answers ("on the table in the Living Room")
+  width: 1280
+  height: 720
+  flip: false               # mirror the image (selfie cameras)
+  rotate: 0                 # 0 / 90 / 180 / 270 (phones in portrait)
+  # Named places (key hook, shoe rack, TV unit...) are drawn with:  python -m findora_vision zones
+  # and stored per camera in config/zones.yaml
+
+model:
+  # Always use the Large model live. Measured on the test photos (2026-11-25): Large found 8/9 items,
+  # Medium only 4/9 on both GPU and CPU. "auto" picked Medium here because Large took ~400 ms (limit 380)
+  # and Medium then fell back to the CPU, which was slower AND less accurate than Large on the GPU.
+  path: models/findora-yoloe26l.onnx   # "auto" = Large if fast enough, else Medium
+  large: models/findora-yoloe26l.onnx
+  medium: models/findora-yoloe26m.onnx
+  max_live_ms: 380          # Large model is used live only if one frame takes less than this
+  photo_path: models/findora-yoloe26l.onnx   # single photos always use the most accurate model
+  providers: auto           # auto = NVIDIA CUDA / Windows DirectML / Apple CoreML when available, else CPU
+  threads: 0
+
+detection:
+  conf: 0.25                # global fallback; each class has its own threshold in the model's .json
+  iou: 0.5
+  class_conf: {}            # e.g. {keys: 0.18, wallet: 0.3}
+  hand_zoom: true           # re-detect inside each hand at high resolution (big accuracy gain for small items)
+  hand_zoom_scale: 2.4
+  hand_zoom_min_px: 192
+  hand_zoom_max: 2
+  low_light_boost: true     # brighten dark rooms (CLAHE) before detection
+  low_light_threshold: 70   # mean brightness 0-255 below which the boost kicks in
+
+hands:
+  backend: auto             # auto | mediapipe | detector | none
+  model_path: models/hand_landmarker.task
+  max_hands: 2
+  min_confidence: 0.5
+
+interaction:
+  hand_only: true           # project requirement: only items handled by a hand are tracked & remembered
+  hand_zone_scale: 1.5
+  near_overlap: 0.25
+  fingertip_ratio: 0.35
+  confirm_frames: 3         # frames in the hand before "picked up"
+  settle_seconds: 0.8       # resting time after leaving the hand before "put down"
+  still_ratio: 0.02
+  lost_seconds: 1.5
+  seen_interval_seconds: 30
+
+tracker:
+  high_conf: 0.4
+  match_iou: 0.2
+  min_hits: 2
+  max_age_seconds: 2.0
+
+privacy:
+  blur_faces: true          # faces are blurred in every stored image
+  blur_preview: true        # ...and in the live preview
+  snapshot_max_width: 960
+  jpeg_quality: 85
+
+memory:
+  enabled: true
+  url: http://127.0.0.1:8001/memory/events   # Findora Memory (Megha's service)
+  api_key: null
+  user_id: default
+  jsonl_path: data/events.jsonl              # local backup of every event
+
+my_items:                   # recognise YOUR items: car key vs house key, your wallet vs dad's
+  enabled: true             # register with:  python -m findora_vision enroll --name "Car key" --category keys --camera
+  model_path: models/item_embedder.onnx      # DINOv2 item fingerprint (int8)
+  registry_path: data/my_items.json
+  threshold: 0.66           # minimum similarity to name an item (lower = more matches, more mistakes)
+  margin: 0.04              # the best match must beat the runner-up by this much
+  recheck_seconds: 1.5
+
+server:
+  host: 0.0.0.0
+  port: 8002
+  cors_origins: ["*"]

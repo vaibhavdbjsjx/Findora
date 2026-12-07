@@ -1,0 +1,20 @@
+{
+  "name": "findora-ai",
+  "private": true,
+  "description": "Runs the FindoraAI backend (Vision + Memory + PostgreSQL) and React frontend together",
+  "scripts": {
+    "predev": "node tools/ports.js check",
+    "stop": "node tools/ports.js stop",
+    "dev": "concurrently --kill-others-on-fail --names backend,frontend --prefix-colors magenta,cyan \"npm:backend\" \"npm:frontend\"",
+    "start": "npm run dev",
+    "backend": "cd findora-backend && venv\\Scripts\\python.exe run.py",
+    "frontend": "npm --prefix findora-frontend run dev",
+    "preshare": "node tools/ports.js check-share",
+    "share": "npm --prefix findora-frontend run build && concurrently --kill-others --names backend,app,link --prefix-colors magenta,cyan,yellow \"npm:backend\" \"npm:serve-app\" \"node tools/tunnel.js\"",
+    "serve-app": "npm --prefix findora-frontend run preview",
+    "setup": "npm install && npm --prefix findora-frontend install && cd findora-backend && (if not exist venv py -3.11 -m venv venv) && venv\\Scripts\\python.exe -m pip install -r requirements.txt"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "name": "findora-yoloe26m",
+  "base_model": "yoloe-26m-seg.pt",
+  "imgsz": 640,
+  "built_at": "2026-11-20T14:33:19",
+  "classes": [
+    {
+      "index": 0,
+      "label": "keys",
+      "kind": "target",
+      "display": "Keys",
+      "icon": "🔑",
+      "conf": 0.2,
+      "prompts": [
+        "keys",
+        "a bunch of keys",
+        "house keys",
+        "car key",
+        "keychain with keys",
+        "metal key"
+      ]
+    },
+    {
+      "index": 1,
+      "label": "wallet",
+      "kind": "target",
+      "display": "Wallet",
+      "icon": "👛",
+      "conf": 0.25,
+      "prompts": [
+        "wallet",
+        "leather wallet",
+        "bifold wallet",
+        "purse",
+        "money wallet"
+      ]
+    },
+    {
+      "index": 2,
+      "label": "phone",
+      "kind": "target",
+      "display": "Phone",
+      "icon": "📱",
+      "conf": 0.3,
+      "prompts": [
+        "mobile phone",
+        "smartphone",
+        "cell phone"
+      ]
+    },
+    {
+      "index": 3,
+      "label": "glasses",
+      "kind": "target",
+      "display": "Glasses",
+      "icon": "👓",
+      "conf": 0.3,
+      "prompts": [
+        "eyeglasses",
+        "spectacles",
+        "sunglasses"
+      ]
+    },
+    {
+      "index": 4,
+      "label": "remote",
+      "kind": "target",
+      "display": "TV Remote",
+      "icon": "📺",
+      "conf": 0.3,
+      "prompts": [
+        "remote control",
+        "tv remote"
+      ]
+    },
+    {
+      "index": 5,
+      "label": "earbuds",
+      "kind": "target",
+      "display": "Earbuds",
+      "icon": "🎧",
+      "conf": 0.3,
+      "prompts": [
+        "wireless earbuds",
+        "earbuds charging case",
+        "earphones"
+      ]
+    },
+    {
+      "index": 6,
+      "label": "watch",
+      "kind": "target",
+      "display": "Watch",
+      "icon": "⌚",
+      "conf": 0.3,
+      "prompts": [
+        "wristwatch",
+        "smartwatch"
+      ]
+    },
+    {
+      "index": 7,
+      "label": "bag",
+      "kind": "target",
+      "display": "Bag",
+      "icon": "🎒",
+      "conf": 0.35,
+      "prompts": [
+        "handbag",
+        "backpack",
+        "shoulder bag"
+      ]
+    },
+    {
+      "index": 8,
+      "label": "hand",
+      "kind": "hand",
+      "display": "Hand",
+      "icon": "",
+      "conf": 0.25,
+      "prompts": [
+        "hand",
+        "human hand",
+        "palm of a hand"
+      ]
+    },
+    {
+      "index": 9,
+      "label": "face",
+      "kind": "face",
+      "display": "Face",
+      "icon": "",
+      "conf": 0.3,
+      "prompts": [
+        "human face",
+        "face"
+      ]
+    },
+    {
+      "index": 10,
+      "label": "table",
+      "kind": "anchor",
+      "display": "table",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "table",
+        "dining table",
+        "coffee table"
+      ]
+    },
+    {
+      "index": 11,
+      "label": "desk",
+      "kind": "anchor",
+      "display": "desk",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "desk",
+        "office desk",
+        "study table"
+      ]
+    },
+    {
+      "index": 12,
+      "label": "sofa",
+      "kind": "anchor",
+      "display": "sofa",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "sofa",
+        "couch"
+      ]
+    },
+    {
+      "index": 13,
+      "label": "bed",
+      "kind": "anchor",
+      "display": "bed",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "bed"
+      ]
+    },
+    {
+      "index": 14,
+      "label": "chair",
+      "kind": "anchor",
+      "display": "chair",
+      "icon": "",
+      "conf": 0.4,
+      "prompts": [
+        "chair"
+      ]
+    },
+    {
+      "index": 15,
+      "label": "shelf",
+      "kind": "anchor",
+      "display": "shelf",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "shelf",
+        "bookshelf",
+        "wall shelf"
+      ]
+    },
+    {
+      "index": 16,
+      "label": "cabinet",
+      "kind": "anchor",
+      "display": "cabinet",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "cabinet",
+        "cupboard",
+        "drawer"
+      ]
+    },
+    {
+      "index": 17,
+      "label": "counter",
+      "kind": "anchor",
+      "display": "kitchen counter",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "kitchen counter",
+        "countertop"
+      ]
+    },
+    {
+      "index": 18,
+      "label": "nightstand",
+      "kind": "anchor",
+      "display": "nightstand",
+      "icon": "",
+      "conf": 0.35,
+      "prompts": [
+        "nightstand",
+        "bedside table"
+      ]
+    }
+  ]
+}

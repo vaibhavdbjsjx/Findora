@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Findora Vision · Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #faf9f5; --surface: #ffffff; --surface-2: #f5f4ee; --sunk: #efede5;
+    --border: #e8e6dc; --border-2: #d6d3c6;
+    --text: #141413; --muted: #6b6a63; --faint: #8a887f;
+    --accent: #d97757; --accent-strong: #c15f3c; --accent-tint: #fbeee8;
+    --good: #4c8c5b; --warn: #c9832e; --bad: #b5453a; --stage: #1f1e1d;
+    --radius: 18px;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --shadow: 0 1px 2px rgba(20, 20, 19, 0.04), 0 10px 30px rgba(20, 20, 19, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased;
+    background-image: radial-gradient(1000px 480px at 50% -14%, rgba(217, 119, 87, 0.12), transparent 70%); background-repeat: no-repeat;
+  }
+  .wrap { max-width: 1440px; margin: 0 auto; padding: 20px 20px 28px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+  .brand { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .logo { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); box-shadow: 0 6px 18px rgba(217, 119, 87, 0.35); }
+  .logo svg { width: 24px; height: 24px; }
+  .brand h1 { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand h1 span { color: var(--accent-strong); }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; color: var(--muted); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.04); }
+  .chip b { color: var(--text); font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.ok { background: var(--good); box-shadow: 0 0 0 3px rgba(76, 140, 91, 0.18); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(201, 131, 46, 0.18); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(181, 69, 58, 0.18); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+  @media (max-width: 1080px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .stage-card { padding: 14px; }
+  .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 13px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #2b2a28, var(--stage) 70%); }
+  .stage video, .stage img, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .stage canvas { pointer-events: none; }
+  .stage .hidden { display: none; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #f5f4ee; }
+  .empty .ring { width: 108px; height: 108px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, rgba(217, 119, 87, 0.25), transparent 70%); border: 1px solid rgba(217, 119, 87, 0.55); animation: pulse 2.6s ease-in-out infinite; }
+  .empty .ring svg { width: 44px; height: 44px; color: var(--accent); }
+  .empty h2 { margin: 0 0 8px; font-family: var(--serif); font-size: 24px; font-weight: 600; }
+  .empty p { margin: 0 auto; color: #b9b7ae; font-size: 14px; max-width: 470px; line-height: 1.55; }
+  @keyframes pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(217, 119, 87, 0.3); } 50% { transform: scale(1.04); box-shadow: 0 0 0 18px rgba(217, 119, 87, 0); } }
+  .live-badge { position: absolute; top: 12px; left: 12px; display: none; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--text); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+  .live-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.25); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+  .seg { display: inline-flex; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 8px 14px; border-radius: 9px; font: 600 13px var(--font); cursor: pointer; transition: 0.2s; }
+  .seg button.active { background: var(--surface); color: var(--accent-strong); box-shadow: 0 1px 3px rgba(20, 20, 19, 0.12); }
+  .field { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+  .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.15); }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input, .field select { background: transparent; border: 0; color: var(--text); font: 500 13px var(--font); outline: none; min-width: 0; }
+  .field input { width: 130px; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; font-size: 13px; color: var(--muted); }
+  .toggle input { display: none; }
+  .toggle .sw { width: 40px; height: 22px; border-radius: 999px; background: #d6d3c6; position: relative; transition: 0.2s; }
+  .toggle .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: 0.2s; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+  .toggle input:checked + .sw { background: var(--accent); }
+  .toggle input:checked + .sw::after { left: 21px; }
+  .btn { margin-left: auto; border: 0; cursor: pointer; height: 42px; padding: 0 22px; border-radius: 12px; font: 600 14px var(--font); color: #fff; background: var(--accent); box-shadow: 0 6px 16px rgba(217, 119, 87, 0.35); transition: background 0.2s, transform 0.15s; }
+  .btn:hover { background: var(--accent-strong); transform: translateY(-1px); }
+  .btn.stop { background: #141413; box-shadow: 0 6px 16px rgba(20, 20, 19, 0.25); }
+
+  aside { display: grid; gap: 18px; }
+  .card h3 { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .card .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 18px 10px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 4px 18px 10px; }
+  .stat { padding: 12px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--border); }
+  .stat .v { font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  .stat:first-child .v { color: var(--accent-strong); }
+  .stat .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  #spark { display: block; width: calc(100% - 36px); height: 46px; margin: 0 18px 16px; }
+  .list { padding: 0 12px 14px; display: grid; gap: 8px; max-height: 260px; overflow: auto; }
+  .item { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; padding: 11px 12px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--border); }
+  .item .sw8 { width: 12px; height: 12px; border-radius: 4px; }
+  .item .n { font-weight: 600; font-size: 14px; }
+  .item .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .item .bar { height: 4px; border-radius: 4px; background: #e8e6dc; margin-top: 7px; overflow: hidden; }
+  .item .bar i { display: block; height: 100%; border-radius: 4px; }
+  .pill { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; padding: 5px 9px; border-radius: 999px; color: #fff; }
+  .muted-empty { color: var(--muted); font-size: 13px; padding: 6px 8px 14px; text-align: center; }
+  .feed { padding: 0 12px 14px; display: grid; gap: 10px; max-height: 520px; overflow: auto; }
+  .ev { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 10px; border-radius: 15px; background: var(--surface-2); border: 1px solid var(--border); animation: slide 0.45s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes slide { from { opacity: 0; transform: translateY(-10px) scale(0.98); } to { opacity: 1; transform: none; } }
+  .ev .th { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--sunk); border: 2px solid var(--c, var(--accent)); }
+  .ev .t { font-weight: 700; font-size: 14px; }
+  .ev .t em { font-style: normal; color: var(--c, var(--accent)); }
+  .ev .m { font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .ev .w { font-size: 11px; color: var(--faint); margin-top: 6px; display: flex; gap: 8px; }
+  .banner { display: none; margin-bottom: 14px; padding: 12px 16px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; background: var(--accent-tint); border: 1px solid #f3d5c8; color: #5a2e1d; }
+  .banner code { background: #fff; padding: 2px 6px; border-radius: 6px; color: var(--accent-strong); }
+  .hint { margin: -2px 18px 10px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+  .item.my { grid-template-columns: 44px 1fr auto; }
+  .item.my img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; background: var(--sunk); border: 1px solid var(--border); }
+  .xbtn { border: 1px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 9px; padding: 6px 10px; font: 600 12px var(--font); cursor: pointer; }
+  .xbtn:hover { color: var(--bad); border-color: #e9c3be; }
+  .enroll { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 12px 8px; }
+  .enroll input[type=text], .enroll select { height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); padding: 0 10px; font: 500 13px var(--font); color: var(--text); outline: none; min-width: 0; }
+  .enroll input[type=text]:focus, .enroll select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.15); }
+  .enroll input[type=text] { grid-column: 1 / -1; }
+  .filebtn, .ghost { display: inline-flex; align-items: center; justify-content: center; height: 38px; border-radius: 10px; border: 1px dashed var(--border-2); background: var(--surface-2); color: var(--muted); font: 600 12.5px var(--font); cursor: pointer; text-align: center; padding: 0 8px; }
+  .filebtn:hover, .ghost:hover { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-tint); }
+  .filebtn input { display: none; }
+  .btn.small { height: 38px; margin: 0; grid-column: 1 / -1; font-size: 13.5px; }
+  .enmsg { padding: 0 18px 14px; font-size: 12.5px; color: var(--muted); line-height: 1.45; min-height: 4px; }
+  .enmsg.ok { color: var(--good); } .enmsg.err { color: var(--bad); }
+  footer { margin-top: 18px; color: var(--muted); font-size: 12px; text-align: center; }
+  ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #d6d3c6; border-radius: 8px; }
+  @media (max-width: 640px) {
+    .wrap { padding: 14px 12px 20px; }
+    .stage { aspect-ratio: 3 / 4; }
+    .btn { margin-left: 0; width: 100%; }
+    .field input { width: 100%; }
+    .field { flex: 1 1 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/><circle cx="11" cy="11" r="2" fill="#ffffff"/></svg></div>
+      <div><h1>Findora <span>Vision</span></h1><p>Open-vocabulary object &amp; hand-interaction engine</p></div>
+    </div>
+    <div class="chips">
+      <div class="chip"><span class="dot" id="dotModel"></span>Model <b id="chipModel">…</b></div>
+      <div class="chip"><span class="dot" id="dotHands"></span>Hands <b id="chipHands">…</b></div>
+      <div class="chip"><span class="dot" id="dotMem"></span>Memory <b id="chipMem">…</b></div>
+    </div>
+  </header>
+
+  <div class="banner" id="secureBanner">
+    Phone browsers only allow the camera on secure pages. Start the server with <code>python -m findora_vision serve --https</code>
+    and open <code>https://&lt;laptop-ip&gt;:8002</code> on the phone (accept the one-time warning). Or use the <b>Server camera</b> tab with the IP&nbsp;Webcam / DroidCam app.
+  </div>
+
+  <div class="grid">
+    <section class="card stage-card">
+      <div class="stage" id="stage">
+        <video id="video" class="hidden" playsinline muted></video>
+        <img id="mjpeg" class="hidden" alt="Server camera stream" />
+        <canvas id="overlay"></canvas>
+        <div class="live-badge" id="liveBadge"><i></i>LIVE</div>
+        <div class="empty" id="empty">
+          <div>
+            <div class="ring"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.6l1.4-2h7l1.4 2h1.6A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.8"/></svg></div>
+            <h2>Point the camera at your hands</h2>
+            <p>Pick up your keys or wallet and put them down somewhere. Findora tracks the item in your hand and remembers exactly where you left it.</p>
+          </div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="seg" id="modeSeg">
+          <button data-mode="device" class="active">This device</button>
+          <button data-mode="server">Server camera</button>
+        </div>
+        <div class="field" id="facingField"><label>Lens</label>
+          <select id="facing"><option value="environment">Back</option><option value="user">Front</option></select>
+        </div>
+        <div class="field"><label>Room</label><input id="camName" value="Living Room" maxlength="40" /></div>
+        <label class="toggle"><input type="checkbox" id="handOnly" checked /><span class="sw"></span>Hand focus</label>
+        <label class="toggle" title="Camera worn on the chest: only your own hands count"><input type="checkbox" id="wearable" /><span class="sw"></span>Wearable</label>
+        <button class="btn" id="startBtn">Start camera</button>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <div class="head"><h3>Performance</h3><span class="chip" style="padding:4px 10px"><b id="sessionState">idle</b></span></div>
+        <div class="stats">
+          <div class="stat"><div class="v" id="sFps">0</div><div class="l">frames / sec</div></div>
+          <div class="stat"><div class="v" id="sLat">0</div><div class="l">model ms</div></div>
+          <div class="stat"><div class="v" id="sEvents">0</div><div class="l">memories</div></div>
+        </div>
+        <canvas id="spark"></canvas>
+      </div>
+      <div class="card">
+        <div class="head"><h3>My items</h3><span class="chip" style="padding:4px 10px"><b id="myCount">0</b>&nbsp;registered</span></div>
+        <p class="hint">Register <b>your</b> things once, so Findora can tell your <b>car key</b> from your <b>house key</b>, or your wallet from someone else's.</p>
+        <div class="list" id="myItems"><div class="muted-empty">No personal items yet</div></div>
+        <form class="enroll" id="enrollForm" autocomplete="off">
+          <input type="text" id="enName" placeholder="Name, e.g. Car key" maxlength="48" required />
+          <select id="enCat" aria-label="Category"></select>
+          <label class="filebtn" id="enFilesLbl">Choose photos<input type="file" id="enFiles" accept="image/*" multiple /></label>
+          <button type="button" class="ghost" id="enCam" style="grid-column:1/-1">Capture 5 views from the live camera</button>
+          <button type="submit" class="btn small">Register item</button>
+        </form>
+        <div class="enmsg" id="enMsg"></div>
+      </div>
+      <div class="card">
+        <div class="head"><h3>Items in view</h3></div>
+        <div class="list" id="items"><div class="muted-empty">No items yet</div></div>
+      </div>
+      <div class="card">
+        <div class="head"><h3>Memory moments</h3><span class="chip" style="padding:4px 10px">saved to <b>&nbsp;Findora Memory</b></span></div>
+        <div class="feed" id="feed"><div class="muted-empty">Put something down to create a memory</div></div>
+      </div>
+    </aside>
+  </div>
+  <footer>FindoraAI · Findora Vision · YOLOE-26 + MediaPipe on ONNX Runtime · faces are blurred before anything is stored</footer>
+</div>
+
+<script>
+(() => {
+  const COLORS = { keys: "#D97757", wallet: "#6A9BCC", phone: "#788C5D", glasses: "#CC7AA6", remote: "#3E9E8F", earbuds: "#9B7BD4", watch: "#C9A227", bag: "#A0522D" };
+  const STATUS = { in_hand: ["IN HAND", "#C15F3C"], placed: ["PLACED", "#4C8C5B"], seen: ["SEEN", "#5B7FB8"], idle: ["IDLE", "#8A887F"], new: ["NEW", "#8A887F"] };
+  const VERB = { picked_up: "picked up", put_down: "put down", carried_away: "carried away", seen: "seen" };
+  const HAND_LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  const TIPS = new Set([4, 8, 12, 16, 20]);
+  const $ = (id) => document.getElementById(id);
+  const colorOf = (l) => COLORS[l] || "#D97757";
+  const state = { mode: "device", running: false, ws: null, stream: null, inflight: false, lastSend: 0, result: null, lat: [], events: 0, seen: new Set(), poll: null, mjpegLoaded: false };
+
+  const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  if (!window.isSecureContext && !isLocal) $("secureBanner").style.display = "block";
+
+  // ---------- header chips ----------
+  async function refreshInfo() {
+    try {
+      const r = await fetch("/vision/info"); const d = await r.json();
+      $("chipModel").textContent = (d.detector.model || "").replace("findora-", "").replace(".onnx", "").toUpperCase();
+      $("dotModel").className = "dot ok";
+      $("chipHands").textContent = d.hand_backend === "mediapipe" ? "MediaPipe" : d.hand_backend;
+      $("dotHands").className = "dot " + (d.hand_backend === "mediapipe" ? "ok" : "warn");
+      const http = (d.memory.sinks || []).find((s) => s.type === "http");
+      if (!http) { $("chipMem").textContent = "local log"; $("dotMem").className = "dot warn"; }
+      else if (http.failed_attempts && http.pending) { $("chipMem").textContent = "offline · retrying"; $("dotMem").className = "dot bad"; }
+      else { $("chipMem").textContent = http.sent ? `${http.sent} synced` : "ready"; $("dotMem").className = "dot ok"; }
+    } catch (e) { $("dotModel").className = "dot bad"; $("chipModel").textContent = "offline"; }
+  }
+  refreshInfo(); setInterval(refreshInfo, 4000);
+
+  // ---------- geometry ----------
+  function contentRect(el, srcW, srcH) {
+    const W = el.clientWidth, H = el.clientHeight;
+    const s = Math.min(W / srcW, H / srcH);
+    return { x: (W - srcW * s) / 2, y: (H - srcH * s) / 2, s };
+  }
+  function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+  // ---------- overlay ----------
+  const canvas = $("overlay"), ctx = canvas.getContext("2d");
+  function sizeCanvas() {
+    const dpr = window.devicePixelRatio || 1, st = $("stage");
+    canvas.width = st.clientWidth * dpr; canvas.height = st.clientHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", () => { sizeCanvas(); draw(); });
+  sizeCanvas();
+
+  function pill(x, y, text, bg, fg = "#ffffff", size = 12) {
+    ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
+    const w = ctx.measureText(text).width + 16, h = size + 10;
+    ctx.fillStyle = bg; roundRect(ctx, x, y, w, h, h / 2); ctx.fill();
+    ctx.fillStyle = fg; ctx.fillText(text, x + 8, y + h - 7);
+    return w;
+  }
+  function brackets(x1, y1, x2, y2, c, strong) {
+    const L = Math.max(8, Math.min(34, 0.25 * Math.min(x2 - x1, y2 - y1)));
+    ctx.fillStyle = c + (strong ? "10" : "08"); ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.strokeStyle = c + "88"; ctx.lineWidth = 1; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.strokeStyle = c; ctx.lineWidth = strong ? 3.5 : 2.5; ctx.lineCap = "round";
+    ctx.shadowColor = c; ctx.shadowBlur = strong ? 14 : 6;
+    for (const [px, py, dx, dy] of [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]]) {
+      ctx.beginPath(); ctx.moveTo(px + dx * L, py); ctx.lineTo(px, py); ctx.lineTo(px, py + dy * L); ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+  }
+  function draw() {
+    const st = $("stage"); ctx.clearRect(0, 0, st.clientWidth, st.clientHeight);
+    const r = state.result; if (!r || state.mode !== "device" || !state.running) return;
+    const v = $("video"); if (!v.videoWidth) return;
+    const cr = contentRect(st, v.videoWidth, v.videoHeight);
+    const k = cr.s * (v.videoWidth / r.width);
+    const X = (x) => cr.x + x * k, Y = (y) => cr.y + y * k;
+    ctx.setLineDash([6, 6]); ctx.lineWidth = 1; ctx.strokeStyle = "rgba(173,181,189,0.55)";
+    for (const a of r.anchors || []) {
+      ctx.strokeRect(X(a.bbox[0]), Y(a.bbox[1]), (a.bbox[2] - a.bbox[0]) * k, (a.bbox[3] - a.bbox[1]) * k);
+      ctx.setLineDash([]); pill(X(a.bbox[0]) + 6, Y(a.bbox[1]) + 6, a.display, "rgba(255,255,255,0.88)", "#141413", 11); ctx.setLineDash([6, 6]);
+    }
+    ctx.setLineDash([8, 6]); ctx.strokeStyle = "#d97757"; ctx.lineWidth = 1.5;
+    for (const z of r.zones || []) {
+      ctx.strokeRect(X(z.bbox[0]), Y(z.bbox[1]), (z.bbox[2] - z.bbox[0]) * k, (z.bbox[3] - z.bbox[1]) * k);
+      ctx.setLineDash([]); pill(X(z.bbox[0]) + 6, Y(z.bbox[1]) + 6, z.name, "#d97757", "#ffffff", 11); ctx.setLineDash([8, 6]);
+    }
+    ctx.setLineDash([]);
+    for (const h of r.hands || []) {
+      if (h.landmarks) {
+        const p = h.landmarks.map(([x, y]) => [X(x), Y(y)]);
+        ctx.strokeStyle = "rgba(217,119,87,0.5)"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.shadowColor = "#d97757"; ctx.shadowBlur = 16;
+        for (const [a, b] of HAND_LINKS) { ctx.beginPath(); ctx.moveTo(...p[a]); ctx.lineTo(...p[b]); ctx.stroke(); }
+        ctx.shadowBlur = 0; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.6;
+        for (const [a, b] of HAND_LINKS) { ctx.beginPath(); ctx.moveTo(...p[a]); ctx.lineTo(...p[b]); ctx.stroke(); }
+        p.forEach(([x, y], i) => { ctx.fillStyle = "#d97757"; ctx.beginPath(); ctx.arc(x, y, TIPS.has(i) ? 5.5 : 3.5, 0, 7); ctx.fill(); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, TIPS.has(i) ? 2.6 : 1.6, 0, 7); ctx.fill(); });
+      } else {
+        ctx.setLineDash([8, 6]); ctx.strokeStyle = "#d97757"; ctx.lineWidth = 1.5;
+        ctx.strokeRect(X(h.bbox[0]), Y(h.bbox[1]), (h.bbox[2] - h.bbox[0]) * k, (h.bbox[3] - h.bbox[1]) * k); ctx.setLineDash([]);
+      }
+    }
+    for (const it of (r.items || []).slice().sort((a, b) => a.relevant - b.relevant)) {
+      const c = colorOf(it.category || it.label), x1 = X(it.bbox[0]), y1 = Y(it.bbox[1]), x2 = X(it.bbox[2]), y2 = Y(it.bbox[3]);
+      if (!it.relevant) { ctx.setLineDash([5, 5]); ctx.strokeStyle = c + "77"; ctx.lineWidth = 1.2; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1); ctx.setLineDash([]); continue; }
+      brackets(x1, y1, x2, y2, c, it.status === "in_hand");
+      const ty = y1 - 30 > 0 ? y1 - 30 : y2 + 6;
+      const w = pill(x1, ty, `${it.display}  ${Math.round(it.confidence * 100)}%`, c, "#ffffff", 12.5);
+      const s = STATUS[it.status]; if (s && it.status !== "idle" && it.status !== "new") pill(x1 + w + 6, ty, s[0], s[1], "#ffffff", 10.5);
+    }
+  }
+
+  // ---------- side panels ----------
+  function drawSpark() {
+    const c = $("spark"), d = window.devicePixelRatio || 1; c.width = c.clientWidth * d; c.height = c.clientHeight * d;
+    const g = c.getContext("2d"); g.scale(d, d); const W = c.clientWidth, H = c.clientHeight, v = state.lat;
+    if (v.length < 2) return; const max = Math.max(...v, 50);
+    const grad = g.createLinearGradient(0, 0, W, 0); grad.addColorStop(0, "#e8a084"); grad.addColorStop(1, "#c15f3c");
+    g.beginPath(); v.forEach((y, i) => { const px = (i / (v.length - 1)) * W, py = H - (y / max) * (H - 6) - 3; i ? g.lineTo(px, py) : g.moveTo(px, py); });
+    g.strokeStyle = grad; g.lineWidth = 2; g.stroke();
+    g.lineTo(W, H); g.lineTo(0, H); g.closePath(); const fill = g.createLinearGradient(0, 0, 0, H); fill.addColorStop(0, "rgba(217,119,87,0.22)"); fill.addColorStop(1, "rgba(217,119,87,0)"); g.fillStyle = fill; g.fill();
+  }
+  function renderItems(items) {
+    const box = $("items");
+    const rel = (items || []).filter((i) => i.relevant || !$("handOnly").checked);
+    if (!rel.length) { box.innerHTML = `<div class="muted-empty">${$("handOnly").checked ? "Pick up an item to start tracking it" : "No items in view"}</div>`; return; }
+    box.innerHTML = rel.map((it) => {
+      const c = colorOf(it.category || it.label), s = STATUS[it.status] || STATUS.seen;
+      return `<div class="item"><div class="sw8" style="background:${c};box-shadow:0 0 0 3px ${c}33"></div>
+        <div><div class="n">${esc(it.display)}${it.track_id ? ` <span style="color:var(--muted);font-weight:500">#${it.track_id}</span>` : ""}</div>
+        <div class="s">${it.near_hand ? "in your hand" : "resting"} · ${Math.round(it.confidence * 100)}% sure</div>
+        <div class="bar"><i style="width:${Math.round(it.confidence * 100)}%;background:${c}"></i></div></div>
+        <span class="pill" style="background:${s[1]}">${s[0]}</span></div>`;
+    }).join("");
+  }
+  function ago(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 5) return "just now"; if (s < 60) return `${Math.floor(s)}s ago`; if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+  function addEvent(ev) {
+    if (state.seen.has(ev.event_id)) return; state.seen.add(ev.event_id);
+    const feed = $("feed"); if (feed.querySelector(".muted-empty")) feed.innerHTML = "";
+    const c = colorOf(ev.category || ev.label), el = document.createElement("div");
+    el.className = "ev"; el.style.setProperty("--c", c);
+    const img = ev.crop_jpeg_b64 ? `data:image/jpeg;base64,${ev.crop_jpeg_b64}` : "";
+    const where = ev.location && (typeof ev.location === "string" ? ev.location : ev.location.description);
+    el.innerHTML = `${img ? `<img class="th" src="${img}" alt="">` : `<div class="th"></div>`}
+      <div><div class="t">${esc(ev.display_name || ev.label)} <em>${VERB[ev.event_type] || ev.event_type}</em></div>
+      <div class="m">${ev.event_type === "carried_away" ? "Left the camera view in a hand" : esc(where || "")} · ${esc(ev.camera_name || "")}</div>
+      <div class="w"><span data-ts="${ev.timestamp}">${ago(ev.timestamp)}</span><span>· ${Math.round((ev.confidence || 0) * 100)}% confidence</span></div></div>`;
+    feed.prepend(el); while (feed.children.length > 30) feed.lastChild.remove();
+    state.events += 1; $("sEvents").textContent = state.events;
+  }
+  setInterval(() => document.querySelectorAll("[data-ts]").forEach((n) => (n.textContent = ago(n.dataset.ts))), 5000);
+  fetch("/vision/events/recent?limit=20").then((r) => r.json()).then((d) => d.events.slice().reverse().forEach(addEvent)).catch(() => {});
+
+  function onResult(r) {
+    state.result = r; draw(); renderItems(r.items);
+    $("sFps").textContent = (r.fps || 0).toFixed(1); $("sLat").textContent = Math.round(r.inference_ms || 0);
+    state.lat.push(r.inference_ms || 0); if (state.lat.length > 60) state.lat.shift(); drawSpark();
+    (r.events || []).forEach(addEvent);
+  }
+
+
+  // ---------- My items (personal item registration) ----------
+  state.captured = [];
+  async function loadMyItems() {
+    try {
+      const d = await (await fetch("/vision/items")).json();
+      const cur = $("enCat").value;
+      $("enCat").innerHTML = d.categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      if (cur) $("enCat").value = cur;
+      $("myCount").textContent = d.items.length;
+      if (!d.enabled) { $("myItems").innerHTML = `<div class="muted-empty">Item fingerprint model not available</div>`; $("enrollForm").style.display = "none"; return; }
+      $("myItems").innerHTML = d.items.length ? d.items.map((i) => `<div class="item my"><img src="/vision/items/${encodeURIComponent(i.id)}/photo?v=${i.views}" alt="">
+        <div><div class="n">${esc(i.name)}</div><div class="s">${esc(i.category)} · ${i.views} view${i.views === 1 ? "" : "s"}</div></div>
+        <button class="xbtn" data-id="${esc(i.id)}" data-name="${esc(i.name)}">Remove</button></div>`).join("")
+        : `<div class="muted-empty">No personal items yet</div>`;
+    } catch (e) { /* server offline */ }
+  }
+  function enMsg(text, cls = "") { $("enMsg").className = "enmsg " + cls; $("enMsg").textContent = text; }
+  $("myItems").onclick = async (e) => {
+    const b = e.target.closest(".xbtn"); if (!b) return;
+    if (!confirm(`Remove "${b.dataset.name}" from your items?`)) return;
+    await fetch(`/vision/items/${encodeURIComponent(b.dataset.id)}`, { method: "DELETE" }); loadMyItems();
+  };
+  $("enFiles").onchange = () => { const n = $("enFiles").files.length; state.captured = []; $("enFilesLbl").firstChild.textContent = n ? `${n} photo${n > 1 ? "s" : ""} chosen` : "Choose photos"; };
+  $("enCam").onclick = async () => {
+    const v = $("video");
+    if (!(state.running && state.mode === "device" && v.videoWidth)) { enMsg("Start the camera (This device) first, then hold the item in view.", "err"); return; }
+    state.captured = []; $("enFiles").value = ""; $("enFilesLbl").firstChild.textContent = "Choose photos";
+    for (let i = 0; i < 5; i++) {
+      enMsg(`Capturing view ${i + 1} of 5 — slowly turn the item…`);
+      const c = document.createElement("canvas"); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext("2d").drawImage(v, 0, 0);
+      state.captured.push(await new Promise((res) => c.toBlob(res, "image/jpeg", 0.92)));
+      await new Promise((r) => setTimeout(r, 450));
+    }
+    enMsg("5 views captured — now press Register item.", "ok");
+  };
+  $("enrollForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(); fd.append("name", $("enName").value.trim()); fd.append("category", $("enCat").value);
+    const files = Array.from($("enFiles").files);
+    if (files.length) files.forEach((f) => fd.append("files", f, f.name));
+    else if (state.captured.length) state.captured.forEach((b, i) => fd.append("files", b, `camera-${i + 1}.jpg`));
+    else { enMsg("Choose photos of the item or capture views from the camera.", "err"); return; }
+    enMsg("Registering…");
+    try {
+      const r = await fetch("/vision/items", { method: "POST", body: fd }); const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || r.statusText);
+      const skipped = d.rejected.length ? ` (${d.rejected.length} photo${d.rejected.length > 1 ? "s" : ""} skipped: ${d.rejected[0].reason})` : "";
+      enMsg(`"${d.item.name}" registered from ${d.accepted.length} view${d.accepted.length > 1 ? "s" : ""}${skipped}.`, "ok");
+      $("enName").value = ""; $("enFiles").value = ""; $("enFilesLbl").firstChild.textContent = "Choose photos"; state.captured = []; loadMyItems();
+    } catch (err) { enMsg(String(err.message || err), "err"); }
+  };
+  loadMyItems();
+
+  // ---------- device camera (WebSocket) ----------
+  const grab = document.createElement("canvas");
+  async function startDevice() {
+    if (!navigator.mediaDevices?.getUserMedia) { alert("Camera API not available here. On a phone use https:// (see the yellow note)."); return false; }
+    state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: $("facing").value, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    const v = $("video"); v.srcObject = state.stream; await v.play(); v.classList.remove("hidden");
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const qs = new URLSearchParams({ camera_name: $("camName").value || "Phone Camera", camera_id: "browser-" + ($("camName").value || "cam").toLowerCase().replace(/\W+/g, "-"), hand_only: $("handOnly").checked, wearable: $("wearable").checked });
+    state.ws = new WebSocket(`${proto}://${location.host}/vision/ws?${qs}`);
+    state.ws.binaryType = "arraybuffer";
+    state.ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.type === "result") { state.inflight = false; onResult(d); loop(); } else if (d.type === "error") { state.inflight = false; setTimeout(loop, 100); } };
+    state.ws.onclose = () => { if (state.running) { $("sessionState").textContent = "reconnecting"; setTimeout(() => state.running && restart(), 1500); } };
+    state.ws.onopen = () => { $("sessionState").textContent = "streaming"; loop(); clearInterval(state.watch); state.watch = setInterval(loop, 1000); };
+    return true;
+  }
+  function loop() {
+    if (!state.running || state.mode !== "device") return;
+    const v = $("video"), ws = state.ws;
+    const stale = state.inflight && performance.now() - state.lastSend > 4000;
+    if (ws && ws.readyState === 1 && v.videoWidth && (!state.inflight || stale)) {
+      const scale = Math.min(1, 960 / v.videoWidth);
+      grab.width = Math.round(v.videoWidth * scale); grab.height = Math.round(v.videoHeight * scale);
+      grab.getContext("2d").drawImage(v, 0, 0, grab.width, grab.height);
+      state.inflight = true; state.lastSend = performance.now();
+      grab.toBlob((b) => { if (b && ws.readyState === 1) b.arrayBuffer().then((buf) => ws.send(buf)); else state.inflight = false; }, "image/jpeg", 0.82);
+    }
+  }
+
+  // ---------- server camera (MJPEG) ----------
+  async function startServer() {
+    const img = $("mjpeg");
+    const ok = await fetch("/vision/camera/state").then((r) => r.ok).catch(() => false);
+    if (!ok) { alert("No server camera is running.\n\nStart one with:\n  python -m findora_vision serve --source 0\n(or --source http://<phone-ip>:8080/video for the IP Webcam app)"); return false; }
+    img.src = "/vision/stream.mjpg?t=" + Date.now(); img.classList.remove("hidden");
+    state.poll = setInterval(async () => {
+      try { const d = await (await fetch("/vision/camera/state")).json(); onResult(d); } catch (e) {}
+      try { const e = await (await fetch("/vision/events/recent?limit=10")).json(); e.events.slice().reverse().forEach(addEvent); } catch (e) {}
+    }, 700);
+    $("sessionState").textContent = "server stream";
+    return true;
+  }
+
+  async function start() {
+    try {
+      const ok = state.mode === "device" ? await startDevice() : await startServer();
+      if (!ok) return;
+      state.running = true; $("empty").style.display = "none"; $("liveBadge").style.display = "inline-flex";
+      $("startBtn").textContent = "Stop"; $("startBtn").classList.add("stop");
+    } catch (e) { alert("Could not start the camera: " + e.message); stop(); }
+  }
+  function stop() {
+    state.running = false; state.inflight = false;
+    if (state.ws) { try { state.ws.close(); } catch (e) {} state.ws = null; }
+    if (state.stream) { state.stream.getTracks().forEach((t) => t.stop()); state.stream = null; }
+    if (state.poll) { clearInterval(state.poll); state.poll = null; }
+    if (state.watch) { clearInterval(state.watch); state.watch = null; }
+    $("video").classList.add("hidden"); $("mjpeg").classList.add("hidden"); $("mjpeg").removeAttribute("src");
+    $("empty").style.display = "grid"; $("liveBadge").style.display = "none";
+    $("startBtn").textContent = "Start camera"; $("startBtn").classList.remove("stop"); $("sessionState").textContent = "idle";
+    state.result = null; draw();
+  }
+  async function restart() { stop(); await start(); }
+  $("startBtn").onclick = () => (state.running ? stop() : start());
+  $("modeSeg").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll("#modeSeg button").forEach((x) => x.classList.toggle("active", x === b));
+    const wasRunning = state.running; stop(); state.mode = b.dataset.mode;
+    $("facingField").style.display = state.mode === "device" ? "" : "none";
+    if (wasRunning) start();
+  };
+  $("handOnly").onchange = () => { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "config", hand_only: $("handOnly").checked })); renderItems(state.result?.items); };
+  $("wearable").onchange = () => { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "config", wearable: $("wearable").checked })); };
+  $("camName").onchange = () => { if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify({ type: "config", camera_name: $("camName").value })); };
+  $("facing").onchange = () => { if (state.running) restart(); };
+})();
+</script>
+</body>
+</html>

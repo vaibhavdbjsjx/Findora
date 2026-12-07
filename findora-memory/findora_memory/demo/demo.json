@@ -1,0 +1,54 @@
+[
+  {
+    "file": "keys_on_table.jpg",
+    "label": "keys",
+    "bbox": [
+      756.4,
+      314.1,
+      904.1,
+      571.7
+    ],
+    "confidence": 0.249,
+    "width": 960,
+    "height": 640
+  },
+  {
+    "file": "hand_with_wallet.jpg",
+    "label": "wallet",
+    "bbox": [
+      171.0,
+      16.9,
+      865.5,
+      518.6
+    ],
+    "confidence": 0.831,
+    "width": 960,
+    "height": 539
+  },
+  {
+    "file": "hand_holding_phone.jpg",
+    "label": "phone",
+    "bbox": [
+      224.0,
+      125.8,
+      574.8,
+      843.2
+    ],
+    "confidence": 0.651,
+    "width": 719,
+    "height": 960
+  },
+  {
+    "file": "hand_holding_keys.jpg",
+    "label": "keys",
+    "bbox": [
+      231.0,
+      329.0,
+      348.0,
+      430.0
+    ],
+    "confidence": 0.41,
+    "width": 960,
+    "height": 640
+  }
+]

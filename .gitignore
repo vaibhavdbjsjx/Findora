@@ -1,0 +1,48 @@
+# ---------- dependencies (reinstalled with `npm run setup`) ----------
+node_modules/
+venv/
+.venv/
+
+# ---------- secrets / local settings ----------
+# .env files hold the database password. Commit only the .env.example templates.
+.env
+.env.*
+!.env.example
+
+# ---------- private data (photos and memories of people's homes) ----------
+findora-backend/uploads/
+findora-memory/data/
+findora-vision/data/
+*.db
+*.db-shm
+*.db-wal
+
+# ---------- build output, caches, logs ----------
+dist/
+dist-ssr/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build-cache/
+*.log
+logs/
+TEST_REPORT.md
+SYSTEM_TEST_REPORT.md
+
+# ---------- downloaded model weights ----------
+# yolov8n.pt is downloaded automatically by the legacy /detect route when missing.
+*.pt
+
+# ---------- editor / OS ----------
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# ---------- stray files ----------
+/npm
+
+# login session signing key (created automatically)
+.session_secret
+tools/bin/

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "findora-memory"
+version = "1.0.0"
+description = "FindoraAI object memory: database, search and natural-language recall"
+requires-python = ">=3.10"
+readme = "README.md"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "python-multipart>=0.0.9",
+  "pydantic>=2.6",
+  "SQLAlchemy>=2.0.25",
+  "rapidfuzz>=3.6",
+  "Pillow>=10.0",
+  "cryptography>=42",
+  "tzdata>=2024.1",
+  "httpx>=0.27",
+]
+
+[tool.setuptools.packages.find]
+include = ["findora_memory*"]
+
+[tool.setuptools.package-data]
+findora_memory = ["static/*.html", "demo/*"]
