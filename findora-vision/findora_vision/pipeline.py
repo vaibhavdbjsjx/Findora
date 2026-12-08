@@ -39,6 +39,46 @@ from .tracker import ObjectTracker
 log = logging.getLogger("findora.pipeline")
 
 
+def _dominant_color_name(frame: np.ndarray, box) -> Optional[str]:
+    """Infer a concise color tag (black, brown, blue, etc.) from the inner crop of a box."""
+    if frame is None or frame.size == 0 or len(box) < 4:
+        return None
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = [int(round(v)) for v in box[:4]]
+    bw, bh = x2 - x1, y2 - y1
+    if bw < 6 or bh < 6:
+        return None
+    # Inset by 20% to focus on the item rather than the desk/table behind it.
+    ix1, iy1 = max(0, x1 + int(0.2 * bw)), max(0, y1 + int(0.2 * bh))
+    ix2, iy2 = min(w, x2 - int(0.2 * bw)), min(h, y2 - int(0.2 * bh))
+    crop = frame[iy1:iy2, ix1:ix2] if ix2 > ix1 and iy2 > iy1 else frame[max(0, y1):min(h, y2), max(0, x1):min(w, x2)]
+    if crop.size == 0:
+        return None
+    if max(crop.shape[:2]) > 48:
+        crop = cv2.resize(crop, (32, 32), interpolation=cv2.INTER_AREA)
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    med_h, med_s, med_v = [float(v) for v in np.median(hsv.reshape(-1, 3), axis=0)]
+    if med_s < 42:
+        if med_v < 58:
+            return "black"
+        if med_v > 188:
+            return "white"
+        return "gray"
+    if med_h <= 10 or med_h >= 168:
+        return "red"
+    if med_h <= 24:
+        return "brown" if med_v < 140 else "orange"
+    if med_h <= 36:
+        return "yellow"
+    if med_h <= 84:
+        return "green"
+    if med_h <= 130:
+        return "blue"
+    if med_h <= 152:
+        return "purple"
+    return "pink"
+
+
 @dataclass
 class ItemView:
     track_id: Optional[int]
@@ -52,9 +92,10 @@ class ItemView:
     relevant: bool = True
     instance_id: Optional[str] = None  # registered personal item id, e.g. "car_key"
     match_score: float = 0.0
+    color: Optional[str] = None
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "track_id": self.track_id,
             "label": self.instance_id or self.label,
             "category": self.label,
@@ -68,6 +109,9 @@ class ItemView:
             "visible": self.visible,
             "relevant": self.relevant,
         }
+        if self.color:
+            out["color"] = self.color
+        return out
 
 
 @dataclass
@@ -495,6 +539,9 @@ class FindoraPipeline:
         label, display, extra = ie.label, ie.display, {"model": self.detector.model_path.name, "hand_backend": self.hand_backend}
         if surface_hint:
             extra["surface_hint"] = surface_hint
+        color = _dominant_color_name(frame, ie.box)
+        if color:
+            extra["color"] = color
         inst_id = ident.item_id if ident is not None else (match.item.id if match is not None and match.item is not None else None)
         inst_name = ident.name if ident is not None else (match.item.name if match is not None and match.item is not None else None)
         inst_cat = ident.category if ident is not None else (match.item.category if match is not None and match.item is not None else None)
@@ -590,9 +637,10 @@ class FindoraPipeline:
             inst = ident.item_id if ident else None
             category = (ident.category or t.label) if inst else t.label
             relevant = item_is_relevant(status, self.hand_only) and (inst is not None or not only_mine) and self.looking_for(category)
+            color = _dominant_color_name(frame, t.box) if relevant else None
             items.append(
                 ItemView(t.track_id, category, (ident.name if inst else t.display), list(t.box), t.confidence,
-                         status, near, t.updated, relevant, inst, ident.score if inst else 0.0)
+                         status, near, t.updated, relevant, inst, ident.score if inst else 0.0, color)
             )
         self.frame_index += 1
         return FrameResult(self.frame_index, now, w, h, items, dets, hands, events, inference, (time.perf_counter() - t0) * 1000.0, passes, zone_boxes(self.zones, w, h), boosted)
@@ -625,7 +673,8 @@ class FindoraPipeline:
             label = m.item.category if m.item else d.label
             relevant = (near or not hand_only) and (m.item is not None or not only_mine) and self.looking_for(label)
             name = m.item.name if m.item else (d.display or d.label)
-            items.append(ItemView(None, label, name, list(d.box), d.confidence, "in_hand" if near else "seen", near, True, relevant, m.item.id if m.item else None, m.score if m.item else 0.0))
+            color = _dominant_color_name(frame, d.box) if relevant else None
+            items.append(ItemView(None, label, name, list(d.box), d.confidence, "in_hand" if near else "seen", near, True, relevant, m.item.id if m.item else None, m.score if m.item else 0.0, color))
             if relevant:
                 item_events.append((ItemEvent("seen", -1, d.label, d.display or d.label, list(d.box), d.confidence, near, now), m))
         events = [self._build_event(ie, frame, anchors, faces, None, m) for ie, m in item_events]

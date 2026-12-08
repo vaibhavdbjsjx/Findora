@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, BookmarkPlus, Camera, Check, Hand, ImageUp, Loader2, MapPin, Navigation, ScanSearch, Sparkles, Trash2, Video, VideoOff, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { AlertCircle, BookmarkPlus, Camera, Check, Crosshair, Hand, ImageUp, Loader2, MapPin, Navigation, Radar, ScanSearch, Sparkles, Trash2, Video, VideoOff, Volume2, VolumeX, X } from "lucide-react";
 import { deleteVisionZone, detectPhoto, getVisionZones, pct, saveVisionZone, visionSocketUrl } from "../api";
 import { EmptyState, EventBadge } from "../components/ui";
+import { playRadarPing } from "../voice";
 
 const SPOT_PRESETS = ["Dining Table", "Coffee Table", "Study Desk", "Kitchen Counter", "Nightstand", "Key Hook"];
 
@@ -32,7 +34,7 @@ const readPositionOnce = (timeoutMs = 8000) =>
 // with relevant=false. Those are not saved, so they are not shown either.
 const shownItems = (items) => (items || []).filter((it) => it.visible !== false && it.relevant !== false);
 
-function drawResult(canvas, result) {
+function drawResult(canvas, result, findTarget = "") {
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const lw = Math.max(2, canvas.width / 320);
@@ -61,19 +63,21 @@ function drawResult(canvas, result) {
   }
   for (const it of shownItems(result.items)) {
     const [x1, y1, x2, y2] = it.bbox;
-    const color = (STATUS[it.status] || STATUS.seen).color;
+    const isTarget = Boolean(findTarget && (it.category === findTarget || it.label === findTarget));
+    const color = isTarget ? "#10b981" : (STATUS[it.status] || STATUS.seen).color;
+    ctx.lineWidth = isTarget ? lw * 1.8 : lw;
     ctx.strokeStyle = color;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x1, y1, x2 - x1, y2 - y1, lw * 3);
     else ctx.rect(x1, y1, x2 - x1, y2 - y1);
     ctx.stroke();
-    const label = `${it.display || it.label}  ${pct(it.confidence)}%`;
+    const label = `${isTarget ? "TARGET · " : ""}${it.display || it.label}  ${pct(it.confidence)}%${it.color ? ` · ${it.color}` : ""}`;
     const tw = ctx.measureText(label).width + 14;
     const th = fontPx + 10;
     const ty = y1 - th - 2 < 0 ? y1 + 2 : y1 - th - 2;
     ctx.fillStyle = color;
     ctx.fillRect(x1, ty, tw, th);
-    ctx.fillStyle = "#1e1035";
+    ctx.fillStyle = isTarget ? "#ffffff" : "#1e1035";
     ctx.fillText(label, x1 + 7, ty + th - 7);
   }
 }
@@ -117,6 +121,13 @@ export default function CameraPage() {
   const [spotName, setSpotName] = useState("Coffee Table");
   const [draftBox, setDraftBox] = useState(null); // {x1,y1,x2,y2} in 0..1 fractions
   const [spotSaving, setSpotSaving] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFind = searchParams.get("find") || "";
+  const [findTarget, setFindTarget] = useState(() => (TRACKED.includes(initialFind.toLowerCase()) ? initialFind.toLowerCase() : ""));
+  const [radarSound, setRadarSound] = useState(true);
+  const findTargetRef = useRef(findTarget);
+  const radarSoundRef = useRef(radarSound);
+  const lastPingRef = useRef(0);
   const dragStartRef = useRef(null);
   const viewerRef = useRef(null);
 
@@ -206,7 +217,9 @@ export default function CameraPage() {
     };
 
     try {
-      const ws = new WebSocket(await visionSocketUrl(roomRef.current, handOnlyRef.current, onlyMine));
+      const target = findTargetRef.current;
+      const effectiveHandOnly = target ? false : handOnlyRef.current;
+      const ws = new WebSocket(await visionSocketUrl(roomRef.current, effectiveHandOnly, onlyMine, target ? [target] : null));
       if (!cameraActiveRef.current) {
         ws.close();
         return;
@@ -222,8 +235,9 @@ export default function CameraPage() {
         ws.send(
           JSON.stringify({
             type: "config",
-            hand_only: handOnlyRef.current,
+            hand_only: effectiveHandOnly,
             only_registered: onlyMine,
+            look_for: target ? [target] : TRACKED,
             camera_name: roomRef.current,
             ...(gpsRef.current ? { gps: gpsRef.current } : {}),
           })
@@ -241,15 +255,29 @@ export default function CameraPage() {
         const r = JSON.parse(m.data);
         if (r.type === "result") {
           setError("");
+          const target = findTargetRef.current;
           const ov = overlayRef.current;
           if (ov && video.videoWidth) {
             ov.width = video.videoWidth;
             ov.height = video.videoHeight;
-            drawResult(ov, r);
+            drawResult(ov, r, target);
           }
-          setItems(shownItems(r.items));
+          const visible = shownItems(r.items);
+          setItems(visible);
           setAnchors(r.anchors || []);
           addEvents(r.events);
+          if (target && radarSoundRef.current) {
+            const match = visible
+              .filter((it) => it.category === target || it.label === target)
+              .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0];
+            if (match) {
+              const interval = Math.max(280, 950 - (match.confidence || 0.5) * 650);
+              if (Date.now() - lastPingRef.current >= interval) {
+                lastPingRef.current = Date.now();
+                playRadarPing(match.confidence);
+              }
+            }
+          }
           setStats(`${(r.fps || 0).toFixed(1)} fps · ${Math.round(r.inference_ms || 0)} ms`);
           sendFrame();
         } else if (r.type === "error") {
@@ -319,19 +347,35 @@ export default function CameraPage() {
     }
   };
 
-  // Tell the server when the room / hand-only / only-my-items / look-for setting changes mid-stream
+  // Tell the server when the room / hand-only / find-target / sound setting changes mid-stream
   useEffect(() => {
     roomRef.current = room;
     handOnlyRef.current = handOnly;
+    findTargetRef.current = findTarget;
+    radarSoundRef.current = radarSound;
     localStorage.setItem("roomName", room);
     localStorage.removeItem("onlyMine"); // setting from an older version
     localStorage.removeItem("lookFor"); // setting from an older version
     refreshRoomZones(room);
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "config", hand_only: handOnly, only_registered: onlyMine, camera_name: room }));
+      ws.send(
+        JSON.stringify({
+          type: "config",
+          hand_only: findTarget ? false : handOnly,
+          only_registered: onlyMine,
+          look_for: findTarget ? [findTarget] : TRACKED,
+          camera_name: room,
+        })
+      );
     }
-  }, [room, handOnly, onlyMine, refreshRoomZones]);
+  }, [room, handOnly, findTarget, radarSound, onlyMine, refreshRoomZones]);
+
+  const selectFindTarget = (label) => {
+    setFindTarget(label);
+    if (label) setSearchParams({ find: label }, { replace: true });
+    else setSearchParams({}, { replace: true });
+  };
 
   const toViewerFraction = (e) => {
     const rect = viewerRef.current?.getBoundingClientRect();
@@ -453,7 +497,7 @@ export default function CameraPage() {
           setGpsFix(gps);
         }
       }
-      const r = await detectPhoto(file, room, handOnly, onlyMine, gps);
+      const r = await detectPhoto(file, room, findTarget ? false : handOnly, onlyMine, gps, findTarget ? [findTarget] : null);
       setPhoto(r.annotated_jpeg_b64 ? `data:image/jpeg;base64,${r.annotated_jpeg_b64}` : URL.createObjectURL(file));
       const found = shownItems(r.items);
       setItems(found);
@@ -620,6 +664,61 @@ export default function CameraPage() {
               {error}
             </div>
           )}
+
+          {(() => {
+            const locked = findTarget
+              ? items.find((it) => it.category === findTarget || it.label === findTarget)
+              : null;
+            return (
+              <div className={`radar-banner ${locked ? "locked" : ""}`}>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <span className="row" style={{ gap: 6, fontWeight: 700 }}>
+                    {locked ? <Crosshair size={16} color="var(--success)" /> : <Radar size={16} color="var(--primary)" />}
+                    {findTarget
+                      ? locked
+                        ? `Target locked: ${locked.display || findTarget} (${pct(locked.confidence)}%${locked.color ? ` · ${locked.color}` : ""})`
+                        : cameraOn
+                          ? `Scanning for ${findTarget}… pan camera slowly`
+                          : `Radar ready for ${findTarget} — click Start camera`
+                      : "Locate mode"}
+                  </span>
+                  <div className="chips" style={{ margin: 0 }}>
+                    <button
+                      type="button"
+                      className={`chip ${!findTarget ? "active" : ""}`}
+                      onClick={() => selectFindTarget("")}
+                      style={{ margin: 0, fontSize: 12, padding: "4px 10px" }}
+                    >
+                      Track all
+                    </button>
+                    {TRACKED.map((lbl) => (
+                      <button
+                        type="button"
+                        key={lbl}
+                        className={`chip ${findTarget === lbl ? "active" : ""}`}
+                        onClick={() => selectFindTarget(findTarget === lbl ? "" : lbl)}
+                        style={{ margin: 0, fontSize: 12, padding: "4px 10px", textTransform: "capitalize" }}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {findTarget && (
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => setRadarSound((v) => !v)}
+                    style={{ margin: 0, fontSize: 12, padding: "4px 10px" }}
+                    title="Play audio radar chime when the item enters view"
+                  >
+                    {radarSound ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                    {radarSound ? "Radar sound on" : "Muted"}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="settings">
             <label className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14, color: "var(--text-2)" }}>

@@ -62,16 +62,24 @@ function ItemCard({ item, onOpen }) {
           </div>
           <div className="meta muted" style={{ marginTop: 2 }}>
             <Clock size={14} /> {s.ago_text || "—"} · {pct(s.confidence)}% match
+            {s.color && ` · ${s.color}`}
           </div>
         </div>
       </div>
       {a.text && <div className="note">{a.text}</div>}
-      {s.gps && (
-        <a className="map-link" href={s.gps.map_url} target="_blank" rel="noopener noreferrer">
-          <Navigation size={14} /> Open in Maps
-          {s.gps.accuracy_m ? <span className="muted"> (within {Math.round(s.gps.accuracy_m)} m)</span> : null}
-        </a>
-      )}
+      <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        {s.gps ? (
+          <a className="map-link" href={s.gps.map_url} target="_blank" rel="noopener noreferrer">
+            <Navigation size={14} /> Open in Maps
+            {s.gps.accuracy_m ? <span className="muted"> (within {Math.round(s.gps.accuracy_m)} m)</span> : null}
+          </a>
+        ) : (
+          <span />
+        )}
+        <Link className="map-link" to={`/camera?find=${encodeURIComponent(item.category || item.label)}`}>
+          <Camera size={14} /> Scan to find
+        </Link>
+      </div>
     </article>
   );
 }

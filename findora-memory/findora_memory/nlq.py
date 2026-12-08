@@ -32,6 +32,13 @@ STOPWORDS = {
     "thing", "stuff", "mine", "near", "inside", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
 }
 ROOM_WORDS = ["living room", "bedroom", "kitchen", "hall", "hallway", "office", "study", "garage", "bathroom", "dining room", "balcony", "entrance", "lounge"]
+COLOR_WORDS = {
+    "black": "black", "dark": "black", "brown": "brown", "tan": "brown", "leather": "brown",
+    "blue": "blue", "navy": "blue", "red": "red", "maroon": "red", "green": "green",
+    "white": "white", "silver": "gray", "grey": "gray", "gray": "gray",
+    "yellow": "yellow", "gold": "yellow", "golden": "yellow", "orange": "orange",
+    "purple": "purple", "violet": "purple", "pink": "pink",
+}
 NUM_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "few": 3, "couple of": 2, "couple": 2}
 UNIT = {"minute": 60, "min": 60, "mins": 60, "hour": 3600, "hr": 3600, "hrs": 3600, "day": 86400, "week": 604800}
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -57,6 +64,7 @@ class ParsedQuery:
     time: Optional[TimeRange] = None
     place: Optional[str] = None
     anchor: Optional[str] = None
+    color: Optional[str] = None
     event_types: Optional[list[str]] = None
 
     def to_dict(self) -> dict:
@@ -65,6 +73,7 @@ class ParsedQuery:
             "labels": self.labels,
             "place": self.place,
             "anchor": self.anchor,
+            "color": self.color,
             "event_types": self.event_types,
             "time": None
             if self.time is None
@@ -250,7 +259,7 @@ class QueryParser:
         labels, _, used = self._scan(tokens)
         singles = [a for a in self.alias_to_label if " " not in a and len(a) >= 4]
         for i, tok in enumerate(tokens):
-            if i in used or len(tok) < 4 or tok in STOPWORDS or tok.isdigit():
+            if i in used or len(tok) < 4 or tok in STOPWORDS or tok in COLOR_WORDS or tok.isdigit():
                 continue
             best, best_score = None, 0.0
             for a in singles:
@@ -266,6 +275,12 @@ class QueryParser:
     def find_anchor(self, text: str) -> Optional[str]:
         _, anchors, _ = self._scan(text.split())
         return anchors[0] if anchors else None
+
+    def find_color(self, text: str) -> Optional[str]:
+        for tok in text.split():
+            if tok in COLOR_WORDS:
+                return COLOR_WORDS[tok]
+        return None
 
     def find_place(self, text: str) -> Optional[str]:
         for p in sorted(self.places, key=len, reverse=True):
@@ -290,6 +305,7 @@ class QueryParser:
         tr = parse_time(text, now_local)
         place = self.find_place(text)
         anchor = self.find_anchor(text)
+        color = self.find_color(text)
         if anchor and labels and anchor in labels:
             anchor = None
 
@@ -330,4 +346,4 @@ class QueryParser:
             intent = "recent"
         if intent == "where" and events == ["picked_up"] and not re.search(r"\bwhere\b", text):
             intent = "when"
-        return ParsedQuery(question, text, intent, labels, tr, place, anchor, events)
+        return ParsedQuery(question, text, intent, labels, tr, place, anchor, color, events)

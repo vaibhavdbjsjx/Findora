@@ -107,3 +107,31 @@ export function listenOnce({ onInterim, onResult, onError, onEnd } = {}) {
     finish();
   };
 }
+
+let audioCtx = null;
+
+// Short AirTag-style radar chime whose pitch and crispness rise with detection confidence.
+export function playRadarPing(confidence = 0.5) {
+  if (typeof window === "undefined") return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const c = Math.max(0.2, Math.min(1, Number(confidence) || 0.5));
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(560 + c * 620, now);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.06 + c * 0.08, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  } catch {
+    // ignore audio autoplay blocks
+  }
+}

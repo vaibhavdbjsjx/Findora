@@ -118,3 +118,20 @@ def test_essentials_check_and_surface_hint(svc, day):
     svc.ingest(ev)
     latest = svc.last_seen("default", "keys")
     assert latest is not None and "on the table (near sofa) in the Living Room" == latest["where_text"]
+
+
+def test_color_aware_where_query(svc):
+    from datetime import timedelta
+    from conftest import event
+
+    ev_blue = event("bottle", "put_down", minutes_ago=20, anchor="desk", camera_id="cam-study", camera_name="Study", now=NOW)
+    ev_blue.extra = {"color": "blue"}
+    ev_black = event("bottle", "put_down", minutes_ago=2, anchor="table", camera_id="cam-living", camera_name="Living Room", now=NOW + timedelta(minutes=1))
+    ev_black.extra = {"color": "black"}
+    svc.ingest(ev_blue)
+    svc.ingest(ev_black)
+
+    a_blue = svc.ask("default", "Where is my blue bottle?", now=NOW + timedelta(minutes=2))
+    assert "blue bottle" in a_blue["answer"].lower() and "study" in a_blue["answer"].lower()
+    a_black = svc.ask("default", "Where is my black bottle?", now=NOW + timedelta(minutes=2))
+    assert "black bottle" in a_black["answer"].lower() and "living room" in a_black["answer"].lower()

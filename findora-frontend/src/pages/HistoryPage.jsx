@@ -170,6 +170,7 @@ export default function HistoryPage() {
                       </div>
                       <div className="small muted" style={{ marginTop: 2 }}>
                         {pct(r.confidence)}% match
+                        {r.color && ` · ${r.color}`}
                         {r.observations > 1 && ` · seen ${r.observations}×`}
                       </div>
                       {r.gps && (

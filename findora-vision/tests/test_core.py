@@ -308,3 +308,14 @@ def test_contract_validation():
         _event(confidence=1.5)
     e = _event(label="  Keys ")
     assert e.label == "keys" and e.timestamp.tzinfo is not None
+
+
+def test_dominant_color_name():
+    from findora_vision.pipeline import _dominant_color_name
+
+    blue_img = np.full((80, 80, 3), (210, 80, 20), dtype=np.uint8)  # BGR blue
+    red_img = np.full((80, 80, 3), (20, 25, 220), dtype=np.uint8)    # BGR red
+    black_img = np.full((80, 80, 3), (12, 12, 12), dtype=np.uint8)
+    assert _dominant_color_name(blue_img, [0, 0, 80, 80]) == "blue"
+    assert _dominant_color_name(red_img, [0, 0, 80, 80]) == "red"
+    assert _dominant_color_name(black_img, [0, 0, 80, 80]) == "black"

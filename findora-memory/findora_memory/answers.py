@@ -108,7 +108,13 @@ def answer(svc, s: Session, user_id: str, pq: ParsedQuery, now: datetime) -> dic
         parts, evidence, confs = [], [], []
         for lbl in pq.labels:
             disp, w = name_of(lbl).lower(), svc._it(lbl)
-            sg = svc.latest(s, user_id, lbl, start=start, end=end, camera=pq.place, anchor=pq.anchor)
+            sg = None
+            color_miss = False
+            if pq.color:
+                sg = svc.latest_by_color(s, user_id, lbl, pq.color, start=start, end=end, camera=pq.place, anchor=pq.anchor)
+                color_miss = sg is None
+            if sg is None:
+                sg = svc.latest(s, user_id, lbl, start=start, end=end, camera=pq.place, anchor=pq.anchor)
             if sg is None:
                 any_sg = svc.latest(s, user_id, lbl)
                 if any_sg is None:
@@ -123,16 +129,18 @@ def answer(svc, s: Session, user_id: str, pq: ParsedQuery, now: datetime) -> dic
                 continue
             a = svc.assess(sg, now)
             where = svc.where_text(sg)
+            shown_disp = f"{pq.color} {disp}" if (pq.color and not color_miss and not disp.startswith(pq.color)) else disp
+            miss_note = f"I didn't specifically spot a {pq.color} {disp}, though the latest one: " if color_miss else ""
             if sg.event_type == "put_down":
                 put_when = f"{human_when(sg.first_seen, now, svc.tz)} ({human_ago(sg.first_seen, now)})"
                 still = f" and still saw {w['obj']} there {ago(sg)}" if (sg.last_seen - sg.first_seen).total_seconds() > 90 else ""
-                text = f"You put your {disp} down {where} {put_when}. I haven't seen {w['obj']} move since{still}, so {w['its']} most likely still there."
+                text = f"{miss_note}You put your {shown_disp} down {where} {put_when}. I haven't seen {w['obj']} move since{still}, so {w['its']} most likely still there."
             elif sg.event_type == "seen":
-                text = f"I last saw your {disp} {where} {when(sg)} ({ago(sg)})."
+                text = f"{miss_note}I last saw your {shown_disp} {where} {when(sg)} ({ago(sg)})."
             elif sg.event_type == "picked_up":
-                text = f"You picked up your {disp} {where} {when(sg)} ({ago(sg)}) and I didn't see you put {w['obj']} down after that — {w['its']} probably with you."
+                text = f"{miss_note}You picked up your {shown_disp} {where} {when(sg)} ({ago(sg)}) and I didn't see you put {w['obj']} down after that — {w['its']} probably with you."
             else:
-                text = f"Your {disp} left the camera view in your hand {when(sg)} ({ago(sg)}), last seen {where}. Check your bag, pockets or the next room."
+                text = f"{miss_note}Your {shown_disp} left the camera view in your hand {when(sg)} ({ago(sg)}), last seen {where}. Check your bag, pockets or the next room."
             parts.append(text)
             d = svc.sighting_dict(sg, now)
             d["assessment"] = a

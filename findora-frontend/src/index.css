@@ -1454,3 +1454,22 @@ img.thumb[role="button"] {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--primary), var(--primary-2));
 }
+
+.radar-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+
+.radar-banner.locked {
+  border-color: var(--success);
+  background: var(--success-soft);
+}

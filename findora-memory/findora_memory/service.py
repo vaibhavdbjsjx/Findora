@@ -222,6 +222,7 @@ class MemoryService:
                 if sg.gps_lat is not None and sg.gps_lon is not None else None
             ),
             "where_text": self.where_text(sg),
+            "color": (sg.extra or {}).get("color"),
             "near_hand": sg.near_hand,
             "bbox": sg.bbox,
             "frame_width": sg.frame_width,
@@ -255,6 +256,11 @@ class MemoryService:
 
     def latest(self, s: Session, user_id: str, label: str, **kw) -> Optional[Sighting]:
         return s.scalars(self._q(s).where(self._filters(user_id, label, **kw)).order_by(Sighting.last_seen.desc(), Sighting.id.desc()).limit(1)).first()
+
+    def latest_by_color(self, s: Session, user_id: str, label: str, color: str, **kw) -> Optional[Sighting]:
+        rows = s.scalars(self._q(s).where(self._filters(user_id, label, **kw)).order_by(Sighting.last_seen.desc(), Sighting.id.desc()).limit(25)).all()
+        target = color.strip().lower()
+        return next((r for r in rows if str((r.extra or {}).get("color") or "").lower() == target), None)
 
     # ================================================================== queries
     def list_items(self, user_id: str = "default") -> list[dict]:
