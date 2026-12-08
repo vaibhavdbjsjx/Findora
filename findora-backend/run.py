@@ -12,7 +12,7 @@ import database  # noqa: F401  (loads .env)
 
 if __name__ == "__main__":
     here = Path(__file__).resolve().parent
-    reload = os.getenv("RELOAD", "true").lower() in ("1", "true", "yes", "on")
+    reload = os.getenv("RELOAD", "false").lower() in ("1", "true", "yes", "on")
     uvicorn.run(
         "main:app",
         host=os.getenv("HOST", "0.0.0.0"),
@@ -20,5 +20,5 @@ if __name__ == "__main__":
         reload=reload,
         reload_dirs=[str(here)] if reload else None,
         reload_includes=["*.py", ".env"] if reload else None,
-        reload_excludes=["venv/*", "uploads/*"] if reload else None,
+        reload_excludes=["venv/*", "uploads/*", "*.db*", "*.log", ".session_secret"] if reload else None,
     )

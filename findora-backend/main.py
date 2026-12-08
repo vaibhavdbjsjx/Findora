@@ -112,7 +112,11 @@ def mirror_to_detected_objects(ev) -> None:
 
 
 def on_vision_event(ev) -> None:
-    memory.ingest(MemoryEvent.model_validate(ev.model_dump()))
+    try:
+        memory.ingest(MemoryEvent.model_validate(ev.model_dump()))
+    except Exception as e:
+        print(f"[backend] memory.ingest failed for {ev.event_type} ({ev.label}): {e}")
+        raise
     try:
         mirror_to_detected_objects(ev)
     except Exception as e:  # the mirror must never break Memory ingestion

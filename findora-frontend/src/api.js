@@ -24,23 +24,49 @@ function sessionEnded() {
   if (window.location.pathname !== "/login") window.location.replace("/login");
 }
 
+const RETRY_DELAYS_MS = [500, 1000, 1500, 2000, 2500, 2500];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function request(path, options = {}) {
-  const res = await fetch(path, { credentials: "same-origin", ...options });
-  const data = await res.json().catch(() => null);
-  if (res.status === 401 && !path.startsWith("/auth/")) {
-    sessionEnded();
-    throw new Error("Please log in again.");
-  }
-  if (!res.ok) {
-    const detail = data?.detail;
-    if (typeof detail === "string") throw new Error(detail);
-    if ([502, 503, 504].includes(res.status)) {
-      // A free cloud server (Hugging Face) sleeps when unused and needs a minute to start.
-      throw new Error("The FindOra server is starting up or busy. Wait a minute and try again.");
+  const { retries: customRetries, ...fetchOptions } = options;
+  const method = (fetchOptions.method || "GET").toUpperCase();
+  const maxRetries =
+    customRetries ?? (method === "GET" || path.startsWith("/auth/") || path === "/memory/ask" ? RETRY_DELAYS_MS.length : 1);
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let res;
+    try {
+      res = await fetch(path, { credentials: "same-origin", ...fetchOptions });
+    } catch {
+      if (attempt < maxRetries) {
+        await sleep(RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+        continue;
+      }
+      throw new Error("Can't reach the FindOra backend — make sure it finished starting up, then try again.");
     }
-    throw new Error(`Request failed (${res.status})`);
+
+    const data = await res.json().catch(() => null);
+    if (res.status === 401 && !path.startsWith("/auth/")) {
+      sessionEnded();
+      throw new Error("Please log in again.");
+    }
+
+    const isTransientProxyError = [502, 503, 504].includes(res.status) || (res.status === 500 && !data);
+    if (isTransientProxyError && attempt < maxRetries) {
+      await sleep(RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]);
+      continue;
+    }
+
+    if (!res.ok) {
+      const detail = data?.detail;
+      if (typeof detail === "string") throw new Error(detail);
+      if (isTransientProxyError) {
+        throw new Error("The FindOra backend is starting up or busy. Wait a moment and try again.");
+      }
+      throw new Error(`Request failed (${res.status})`);
+    }
+    return data;
   }
-  return data;
 }
 
 const postJson = (path, body) =>

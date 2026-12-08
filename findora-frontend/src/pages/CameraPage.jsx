@@ -70,11 +70,18 @@ export default function CameraPage() {
   const streamRef = useRef(null);
   const wsRef = useRef(null);
   const fileRef = useRef(null);
+  const cameraActiveRef = useRef(false);
+  const reconnectTimerRef = useRef(null);
+  const watchdogTimerRef = useRef(null);
+  const reconnectAttemptRef = useRef(0);
+  const lastActivityRef = useRef(0);
   const [cameraOn, setCameraOn] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
   const [room, setRoom] = useState(() => localStorage.getItem("roomName") || "Living Room");
   const [handOnly, setHandOnly] = useState(true);
+  const roomRef = useRef(room);
+  const handOnlyRef = useRef(handOnly);
   // My Items is hidden in the app, so "only my registered items" is always off.
   const onlyMine = false;
   // GPS: off by default; the position is only read while this page is open and the switch is on
@@ -101,15 +108,31 @@ export default function CameraPage() {
     const video = videoRef.current;
     const grab = grabRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || !video || !video.videoWidth) return;
+    lastActivityRef.current = Date.now();
     grab.width = video.videoWidth;
     grab.height = video.videoHeight;
     grab.getContext("2d").drawImage(video, 0, 0);
     grab.toBlob((b) => b && b.arrayBuffer().then((buf) => ws.readyState === WebSocket.OPEN && ws.send(buf)), "image/jpeg", 0.8);
   };
 
+  const clearSocketTimers = () => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (watchdogTimerRef.current) {
+      clearInterval(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+  };
+
   const stopCamera = () => {
+    cameraActiveRef.current = false;
+    reconnectAttemptRef.current = 0;
+    clearSocketTimers();
     if (wsRef.current) {
       wsRef.current.onclose = null;
+      wsRef.current.onerror = null;
       wsRef.current.close();
       wsRef.current = null;
     }
@@ -123,37 +146,69 @@ export default function CameraPage() {
     setStats("");
   };
 
-  const startCamera = async () => {
-    setError("");
-    setPhoto(null);
-    setStarting(true);
-    setGpsActive(true);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" },
-      });
-      streamRef.current = stream;
-      const video = videoRef.current;
-      video.srcObject = stream;
-      await video.play().catch(() => {});
-      setCameraOn(true);
+  const connectVisionSocket = async (video) => {
+    if (!cameraActiveRef.current) return;
+    if (wsRef.current) {
+      wsRef.current.onclose = null;
+      wsRef.current.onerror = null;
+      wsRef.current.close();
+      wsRef.current = null;
+    }
 
-      const ws = new WebSocket(await visionSocketUrl(room, handOnly, onlyMine));
+    const scheduleReconnect = () => {
+      if (!cameraActiveRef.current || reconnectTimerRef.current) return;
+      const attempt = reconnectAttemptRef.current;
+      if (attempt >= 8) {
+        setError("Lost connection to FindOra Vision — click Start camera to retry.");
+        setStats("Disconnected");
+        return;
+      }
+      const delays = [1000, 1500, 2000, 3000, 4000, 5000, 5000, 5000];
+      const delay = delays[Math.min(attempt, delays.length - 1)];
+      reconnectAttemptRef.current = attempt + 1;
+      setStats(`Reconnecting to FindOra Vision (${attempt + 1}/8)…`);
+      reconnectTimerRef.current = setTimeout(() => {
+        reconnectTimerRef.current = null;
+        connectVisionSocket(video).catch(() => {});
+      }, delay);
+    };
+
+    try {
+      const ws = new WebSocket(await visionSocketUrl(roomRef.current, handOnlyRef.current, onlyMine));
+      if (!cameraActiveRef.current) {
+        ws.close();
+        return;
+      }
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
+
       ws.onopen = () => {
+        reconnectAttemptRef.current = 0;
+        lastActivityRef.current = Date.now();
+        setError("");
         setStats("Connected — analysing…");
-        if (gpsRef.current) ws.send(JSON.stringify({ type: "config", gps: gpsRef.current }));
+        ws.send(
+          JSON.stringify({
+            type: "config",
+            hand_only: handOnlyRef.current,
+            only_registered: onlyMine,
+            camera_name: roomRef.current,
+            ...(gpsRef.current ? { gps: gpsRef.current } : {}),
+          })
+        );
         const waitForVideo = () => {
-          if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+          if (!cameraActiveRef.current || wsRef.current !== ws || ws.readyState !== WebSocket.OPEN) return;
           if (video.videoWidth) sendFrame();
           else setTimeout(waitForVideo, 100);
         };
         waitForVideo();
       };
+
       ws.onmessage = (m) => {
+        lastActivityRef.current = Date.now();
         const r = JSON.parse(m.data);
         if (r.type === "result") {
+          setError("");
           const ov = overlayRef.current;
           if (ov && video.videoWidth) {
             ov.width = video.videoWidth;
@@ -169,10 +224,53 @@ export default function CameraPage() {
           setTimeout(sendFrame, 500);
         }
       };
-      ws.onerror = () => setError("Lost connection to FindOra Vision — is the backend running?");
-      ws.onclose = () => {
-        if (wsRef.current === ws) setError("Vision connection closed.");
+
+      ws.onerror = () => {
+        if (wsRef.current === ws && cameraActiveRef.current) scheduleReconnect();
       };
+      ws.onclose = () => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+          if (cameraActiveRef.current) scheduleReconnect();
+        }
+      };
+    } catch {
+      scheduleReconnect();
+    }
+  };
+
+  const startCamera = async () => {
+    setError("");
+    setPhoto(null);
+    setStarting(true);
+    setGpsActive(true);
+    clearSocketTimers();
+    reconnectAttemptRef.current = 0;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" },
+      });
+      streamRef.current = stream;
+      const video = videoRef.current;
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      cameraActiveRef.current = true;
+      setCameraOn(true);
+
+      watchdogTimerRef.current = setInterval(() => {
+        const ws = wsRef.current;
+        if (
+          cameraActiveRef.current &&
+          ws &&
+          ws.readyState === WebSocket.OPEN &&
+          lastActivityRef.current > 0 &&
+          Date.now() - lastActivityRef.current > 6000
+        ) {
+          sendFrame();
+        }
+      }, 3000);
+
+      await connectVisionSocket(video);
     } catch (err) {
       stopCamera();
       const cameraProblem = err instanceof DOMException || !window.isSecureContext;
@@ -190,6 +288,8 @@ export default function CameraPage() {
 
   // Tell the server when the room / hand-only / only-my-items / look-for setting changes mid-stream
   useEffect(() => {
+    roomRef.current = room;
+    handOnlyRef.current = handOnly;
     localStorage.setItem("roomName", room);
     localStorage.removeItem("onlyMine"); // setting from an older version
     localStorage.removeItem("lookFor"); // setting from an older version

@@ -30,5 +30,5 @@ if not exist findora-vision\models\findora-yoloe26l.onnx (
 )
 
 call findora-backend\venv\Scripts\activate.bat
-start "" cmd /c "timeout /t 25 >nul && start http://localhost:5173"
+start "" powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8000/' -TimeoutSec 2; if ($r.StatusCode -eq 200) { break } } catch {}; Start-Sleep -Seconds 1 }; Start-Process 'http://localhost:5173'"
 npm run dev

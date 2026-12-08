@@ -8,11 +8,27 @@ export default defineConfig(({ mode }) => {
   // FindoraAI backend (findora-backend) — Vision, Memory and login all live there.
   const backend = env.FINDORA_BACKEND_URL || 'http://127.0.0.1:8000'
 
+  // Helper so backend restarts or slow cold starts return clean 503 JSON instead of proxy 500s.
+  const proxyEntry = (extra = {}) => ({
+    target: backend,
+    timeout: 60000,
+    proxyTimeout: 60000,
+    configure: (proxyServer) => {
+      proxyServer.on('error', (_err, _req, res) => {
+        if (res && !res.headersSent && typeof res.writeHead === 'function') {
+          res.writeHead(503, { 'Content-Type': 'application/json' })
+          res.end(JSON.stringify({ detail: 'The FindOra backend is starting up. Retrying…' }))
+        }
+      })
+    },
+    ...extra,
+  })
+
   // Only the app's own API is forwarded to the backend (not its admin pages like /docs).
   const proxy = {
-    '/auth': backend,
-    '/memory': backend,
-    '/vision': { target: backend, ws: true },
+    '/auth': proxyEntry(),
+    '/memory': proxyEntry(),
+    '/vision': proxyEntry({ ws: true }),
   }
 
   return {
