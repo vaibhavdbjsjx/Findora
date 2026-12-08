@@ -22,7 +22,7 @@ const allPorts = {
   share: readEnv("findora-frontend/.env", "SHARE_PORT", 4173),
 };
 const mode = process.argv[2] || "check";
-const pick = { check: ["backend", "frontend"], "check-share": ["backend", "share"], stop: ["backend", "frontend", "share"] }[mode] || ["backend", "frontend"];
+const pick = { check: ["backend", "frontend"], "check-share": ["backend", "share"], "check-online": ["backend"], stop: ["backend", "frontend", "share"] }[mode] || ["backend", "frontend"];
 const ports = Object.fromEntries(pick.map((k) => [k, allPorts[k]]));
 
 const isFree = (port) =>
@@ -71,7 +71,7 @@ const pidsOn = (port) => {
     }
   }
   if (busy) {
-    console.error(`Close the other window, or run:  npm run stop   and then  npm run ${mode === "check-share" ? "share" : "dev"}`);
+    console.error(`Close the other window, or run:  npm run stop   and then  npm run ${{ "check-share": "share", "check-online": "online" }[mode] || "dev"}`);
     process.exit(1);
   }
   if (mode === "stop") console.log("ports free");

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { AlertCircle, Camera, Hand, ImageUp, Loader2, MapPin, Navigation, ScanSearch, Sparkles, Video, VideoOff } from "lucide-react";
 import { detectPhoto, pct, visionSocketUrl } from "../api";
 import { EmptyState, EventBadge } from "../components/ui";
@@ -10,6 +9,22 @@ const STATUS = {
   seen: { text: "Seen", color: "#a78bfa" },
   idle: { text: "Tracking", color: "#94a3b8" },
 };
+
+// Detection is automatic. The server reports keys, wallet, phone and watch (config/vision.yaml
+// detection.look_for); the other classes the model knows (TV remote, earbuds, glasses, bag) were
+// almost always mistakes in real rooms. Used here only to explain an empty result.
+const TRACKED = ["keys", "wallet", "phone", "watch"];
+
+// One GPS reading (used when a photo is uploaded before the position is known). Null if not possible.
+const readPositionOnce = (timeoutMs = 8000) =>
+  new Promise((resolve) => {
+    if (!window.isSecureContext || !navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy_m: Math.round(pos.coords.accuracy) }),
+      () => resolve(null),
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: timeoutMs }
+    );
+  });
 
 // The server marks items that don't count (e.g. not in a hand while "Only items in my hand" is on)
 // with relevant=false. Those are not saved, so they are not shown either.
@@ -60,9 +75,12 @@ export default function CameraPage() {
   const [error, setError] = useState("");
   const [room, setRoom] = useState(() => localStorage.getItem("roomName") || "Living Room");
   const [handOnly, setHandOnly] = useState(true);
-  const [onlyMine, setOnlyMine] = useState(() => localStorage.getItem("onlyMine") === "true");
+  // My Items is hidden in the app, so "only my registered items" is always off.
+  const onlyMine = false;
   // GPS: off by default; the position is only read while this page is open and the switch is on
-  const [gpsOn, setGpsOn] = useState(() => localStorage.getItem("gpsOn") === "true");
+  // GPS is on unless the user switched it off. The browser asks permission at the first capture.
+  const [gpsOn, setGpsOn] = useState(() => localStorage.getItem("gpsOn") !== "false");
+  const [gpsActive, setGpsActive] = useState(false); // true once the camera was started or a photo uploaded
   const [gpsFix, setGpsFix] = useState(null); // {lat, lon, accuracy_m}
   const [gpsError, setGpsError] = useState("");
   const gpsRef = useRef(null);
@@ -109,6 +127,7 @@ export default function CameraPage() {
     setError("");
     setPhoto(null);
     setStarting(true);
+    setGpsActive(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "environment" },
@@ -119,7 +138,7 @@ export default function CameraPage() {
       await video.play().catch(() => {});
       setCameraOn(true);
 
-      const ws = new WebSocket(visionSocketUrl(room, handOnly, onlyMine));
+      const ws = new WebSocket(await visionSocketUrl(room, handOnly, onlyMine));
       ws.binaryType = "arraybuffer";
       wsRef.current = ws;
       ws.onopen = () => {
@@ -150,33 +169,39 @@ export default function CameraPage() {
       ws.onclose = () => {
         if (wsRef.current === ws) setError("Vision connection closed.");
       };
-    } catch {
+    } catch (err) {
       stopCamera();
+      const cameraProblem = err instanceof DOMException || !window.isSecureContext;
       setError(
-        window.isSecureContext
-          ? "Camera access was blocked or no camera was found. You can still upload a photo."
-          : "Live camera needs HTTPS or localhost. Open this page on the laptop, or upload a photo instead."
+        !cameraProblem
+          ? err.message // e.g. the server is starting up
+          : window.isSecureContext
+            ? "Camera access was blocked or no camera was found. You can still upload a photo."
+            : "Live camera needs HTTPS or localhost. Open this page on the laptop, or upload a photo instead."
       );
     } finally {
       setStarting(false);
     }
   };
 
-  // Tell the server when the room / hand-only / only-my-items setting changes mid-stream
+  // Tell the server when the room / hand-only / only-my-items / look-for setting changes mid-stream
   useEffect(() => {
     localStorage.setItem("roomName", room);
-    localStorage.setItem("onlyMine", String(onlyMine));
+    localStorage.removeItem("onlyMine"); // setting from an older version
+    localStorage.removeItem("lookFor"); // setting from an older version
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: "config", hand_only: handOnly, only_registered: onlyMine, camera_name: room }));
     }
   }, [room, handOnly, onlyMine]);
 
+
   useEffect(() => stopCamera, []);
 
-  // Follow the device position while "Save my location" is on
+  // Follow the device position while "Save my location" is on and the user is capturing
   useEffect(() => {
     localStorage.setItem("gpsOn", String(gpsOn));
+    if (gpsOn && !gpsActive) return undefined; // wait for the first capture before asking for permission
     if (!gpsOn) {
       gpsRef.current = null;
       setGpsFix(null);
@@ -204,7 +229,7 @@ export default function CameraPage() {
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, [gpsOn]);
+  }, [gpsOn, gpsActive]);
 
   // Keep the live camera session up to date with the latest position (null = stop saving it)
   useEffect(() => {
@@ -219,21 +244,31 @@ export default function CameraPage() {
     stopCamera();
     setError("");
     setBusy(true);
+    setGpsActive(true);
     try {
-      const r = await detectPhoto(file, room, handOnly, onlyMine, gpsRef.current);
+      // Save where the photo was taken: use the current position, or wait a moment for one
+      let gps = gpsOn ? gpsRef.current : null;
+      if (gpsOn && !gps) {
+        gps = await readPositionOnce();
+        if (gps) {
+          gpsRef.current = gps;
+          setGpsFix(gps);
+        }
+      }
+      const r = await detectPhoto(file, room, handOnly, onlyMine, gps);
       setPhoto(r.annotated_jpeg_b64 ? `data:image/jpeg;base64,${r.annotated_jpeg_b64}` : URL.createObjectURL(file));
       const found = shownItems(r.items);
       setItems(found);
       addEvents(r.events);
-      setStats(
-        found.length
-          ? `${found.length} item(s) found in ${Math.round(r.inference_ms || 0)} ms — saved to memory`
-          : (r.items || []).length
-            ? onlyMine
-              ? "Nothing here matched your registered items (or it wasn't in a hand)."
-              : "No item in a hand in this photo. Turn off “Only items in my hand” to save everything."
-            : "Nothing found in this photo."
-      );
+      // Say WHY nothing was saved: not an item FindOra remembers, or not in a hand
+      const all = r.items || [];
+      const skippedKinds = [...new Set(all.filter((it) => !TRACKED.includes(it.label)).map((it) => it.display || it.label))];
+      let message = "Nothing found in this photo.";
+      if (found.length) message = `${found.length} item(s) found in ${Math.round(r.inference_ms || 0)} ms — saved to memory`;
+      else if (all.length && skippedKinds.length === all.length)
+        message = `Only saw ${skippedKinds.join(", ")}, — FindOra only remembers keys, wallets, phones and watches. Nothing saved.`;
+      else if (all.length && handOnly) message = "No item in a hand in this photo. Turn off “Only items in my hand” to save everything.";
+      setStats(message);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -304,26 +339,23 @@ export default function CameraPage() {
               <input type="checkbox" checked={handOnly} onChange={(e) => setHandOnly(e.target.checked)} />
               Only items in my hand (recommended)
             </label>
-            <label className="switch" title="Ignore everything that doesn't look like one of the items you registered on the My Items page.">
-              <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
-              Only my registered items
-            </label>
             <label className="switch" title="Also save the GPS position of this phone/laptop with each memory, so you can find things on a map.">
               <input type="checkbox" checked={gpsOn} onChange={(e) => setGpsOn(e.target.checked)} />
               Save my location (GPS)
             </label>
-            {gpsOn && (gpsError || gpsFix) && (
+            {gpsOn && (
               <span className="small" style={{ width: "100%", color: gpsError ? "var(--danger)" : "var(--text-2)" }}>
-                {gpsError || (
-                  <>
-                    <Navigation size={13} style={{ verticalAlign: "-2px" }} /> Location on — accurate to about {gpsFix.accuracy_m} m
-                  </>
-                )}
-              </span>
-            )}
-            {onlyMine && (
-              <span className="small muted" style={{ width: "100%" }}>
-                Uses the items from <Link to="/items">My Items</Link>. With nothing registered, this switch has no effect.
+                {gpsError ||
+                  (gpsFix ? (
+                    <>
+                      <Navigation size={13} style={{ verticalAlign: "-2px" }} /> Location on — accurate to about {gpsFix.accuracy_m} m ·{" "}
+                      {gpsFix.lat.toFixed(5)}, {gpsFix.lon.toFixed(5)}
+                    </>
+                  ) : gpsActive ? (
+                    "Getting your location… (allow it if the browser asks)"
+                  ) : (
+                    "Your location is saved with each capture. The browser will ask for permission when you start."
+                  ))}
               </span>
             )}
           </div>
@@ -388,6 +420,16 @@ export default function CameraPage() {
                         {ev.location?.description ? `${ev.location.description} · ` : ""}
                         {ev._at}
                       </div>
+                      {ev.gps && (
+                        <a
+                          className="map-link"
+                          href={`https://www.google.com/maps/search/?api=1&query=${ev.gps.lat},${ev.gps.lon}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Navigation size={12} /> {ev.gps.lat.toFixed(5)}, {ev.gps.lon.toFixed(5)} · Open in Maps
+                        </a>
+                      )}
                     </div>
                   </div>
                 ))}

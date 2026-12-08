@@ -37,6 +37,14 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 # Findora Memory uses the same PostgreSQL database (its own tables: items, cameras, sightings, ...)
 os.environ.setdefault("FINDORA_DB_URL", DATABASE_URL)
 
+# Where photos, registered My Items and the event log are kept. Default: inside each package folder.
+# On a cloud host set FINDORA_DATA_DIR to its persistent disk (Hugging Face: /data), otherwise these
+# files are lost whenever the server restarts.
+DATA_DIR = Path(os.environ["FINDORA_DATA_DIR"]) if os.getenv("FINDORA_DATA_DIR") else None
+if DATA_DIR:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("FINDORA_MEDIA_DIR", str(DATA_DIR / "media"))
+
 from findora_memory.api import create_memory_router                      # noqa: E402
 from findora_memory.contracts import DetectionEvent as MemoryEvent        # noqa: E402
 from findora_memory.service import MemoryService                          # noqa: E402
@@ -113,6 +121,9 @@ def on_vision_event(ev) -> None:
 
 vision_cfg = VisionConfig.load()
 vision_cfg.memory.enabled = False   # events go straight into the memory service (no HTTP hop)
+if DATA_DIR:
+    vision_cfg.my_items.registry_path = str(DATA_DIR / "my_items.json")
+    vision_cfg.memory.jsonl_path = str(DATA_DIR / "events.jsonl")
 vision = VisionService(
     vision_cfg,
     sink=MultiSink([
@@ -202,6 +213,27 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
 def logout(response: Response):
     response.delete_cookie(auth.COOKIE, path="/")
     return {"ok": True}
+
+
+def _public_ws_base() -> str | None:
+    """Where browsers should open the live camera WebSocket when the web app is hosted elsewhere.
+    PUBLIC_BACKEND_URL (e.g. https://findora.example.com), or on Hugging Face the Space's own SPACE_HOST.
+    None = same address as the web app (local use, `npm run share`)."""
+    url = os.getenv("PUBLIC_BACKEND_URL", "").strip().rstrip("/")
+    if not url and os.getenv("SPACE_HOST"):
+        url = "https://" + os.environ["SPACE_HOST"].strip()
+    if not url:
+        return None
+    return "wss://" + url.split("://", 1)[1] if url.startswith("https://") else "ws://" + url.split("://", 1)[-1]
+
+
+@app.get("/auth/ws-ticket")
+def ws_ticket(request: Request):
+    """Short-lived ticket (2 minutes) to open the live camera directly on this backend."""
+    user = auth.read_token(request.cookies.get(auth.COOKIE))
+    if not user:
+        raise HTTPException(401, "Please log in")
+    return {"ticket": auth.make_token(user, purpose="ws", seconds=auth.WS_TICKET_SECONDS), "ws_base": _public_ws_base()}
 
 
 @app.get("/auth/me")

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/auth/:path*", "destination": "https://YOUR-LAPTOP.YOUR-TAILNET.ts.net/auth/:path*" },
+    { "source": "/memory/:path*", "destination": "https://YOUR-LAPTOP.YOUR-TAILNET.ts.net/memory/:path*" },
+    { "source": "/vision/:path*", "destination": "https://YOUR-LAPTOP.YOUR-TAILNET.ts.net/vision/:path*" },
+    { "source": "/((?!assets/|icons/|sw\\.js|manifest\\.webmanifest).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}

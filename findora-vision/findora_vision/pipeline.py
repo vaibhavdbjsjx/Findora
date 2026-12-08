@@ -429,6 +429,16 @@ class FindoraPipeline:
     def set_only_registered(self, value: bool) -> None:
         self.cfg.my_items.only_registered = bool(value)
 
+    def set_look_for(self, labels) -> None:
+        """Which item categories to report, e.g. ["keys", "wallet"]. Empty/None = every category."""
+        if isinstance(labels, str):
+            labels = labels.split(",")
+        self.cfg.detection.look_for = [str(x).strip().lower() for x in (labels or []) if str(x).strip()]
+
+    def looking_for(self, category: str) -> bool:
+        wanted = self.cfg.detection.look_for
+        return not wanted or category in wanted
+
     def set_gps(self, value) -> None:
         """Set or clear the device position, e.g. {"lat": 12.97, "lon": 77.59, "accuracy_m": 15}. Bad values clear it."""
         try:
@@ -519,11 +529,13 @@ class FindoraPipeline:
         self._identify_tracks(frame, tracks, now)
         item_events = self.engine.update(tracks, removed, hands, now, w, h)
         only_mine = self.only_registered
-        events = [
-            self._build_event(ie, frame, anchors, faces, self.identities.get(ie.track_id))
-            for ie in item_events
-            if not only_mine or (self.identities.get(ie.track_id) and self.identities[ie.track_id].item_id)
-        ]
+        def keep_event(ie) -> bool:
+            ident = self.identities.get(ie.track_id)
+            mine = ident is not None and ident.item_id is not None
+            category = (ident.category or ie.label) if mine else ie.label
+            return (mine or not only_mine) and self.looking_for(category)
+
+        events = [self._build_event(ie, frame, anchors, faces, self.identities.get(ie.track_id)) for ie in item_events if keep_event(ie)]
         if emit:
             self._dispatch(events)
 
@@ -535,9 +547,10 @@ class FindoraPipeline:
             near, _ = near_hand(t.box, hands, self.cfg.interaction, w, h)
             ident = self.identities.get(t.track_id)
             inst = ident.item_id if ident else None
-            relevant = item_is_relevant(status, self.hand_only) and (inst is not None or not only_mine)
+            category = (ident.category or t.label) if inst else t.label
+            relevant = item_is_relevant(status, self.hand_only) and (inst is not None or not only_mine) and self.looking_for(category)
             items.append(
-                ItemView(t.track_id, (ident.category or t.label) if inst else t.label, (ident.name if inst else t.display), list(t.box), t.confidence,
+                ItemView(t.track_id, category, (ident.name if inst else t.display), list(t.box), t.confidence,
                          status, near, t.updated, relevant, inst, ident.score if inst else 0.0)
             )
         self.frame_index += 1
@@ -568,9 +581,9 @@ class FindoraPipeline:
                 continue
             near, _ = near_hand(d.box, hands, self.cfg.interaction, w, h)
             m = self._identify(d.label, square_crop(frame, d.box)) if self._can_identify() else Match(None, 0.0, 0.0)
-            relevant = (near or not hand_only) and (m.item is not None or not only_mine)
-            name = m.item.name if m.item else (d.display or d.label)
             label = m.item.category if m.item else d.label
+            relevant = (near or not hand_only) and (m.item is not None or not only_mine) and self.looking_for(label)
+            name = m.item.name if m.item else (d.display or d.label)
             items.append(ItemView(None, label, name, list(d.box), d.confidence, "in_hand" if near else "seen", near, True, relevant, m.item.id if m.item else None, m.score if m.item else 0.0))
             if relevant:
                 item_events.append((ItemEvent("seen", -1, d.label, d.display or d.label, list(d.box), d.confidence, near, now), m))

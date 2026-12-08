@@ -73,6 +73,9 @@ class DetectionConfig(BaseModel):
     conf: float = 0.25
     iou: float = 0.5
     class_conf: dict[str, float] = Field(default_factory=dict)  # per-label overrides
+    # Which personal items to report. Others (remote, earbuds, glasses, bag) are ignored: in real rooms
+    # they were almost always mistakes (a mouse, bottle or cream tube called "TV remote"). Empty = all.
+    look_for: list[str] = Field(default_factory=lambda: ["keys", "wallet", "phone", "watch"])
     max_detections: int = 100
     hand_zoom: bool = True  # second high-resolution pass inside each hand area (small items!)
     hand_zoom_scale: float = 2.4  # hand box grown by this factor for the zoom crop

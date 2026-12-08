@@ -49,14 +49,19 @@ def _unb64(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def make_token(username: str, days: int = SESSION_DAYS) -> str:
-    payload = f"{username}|{int(time.time()) + days * 86400}".encode()
+WS_TICKET_SECONDS = 120
+
+
+def make_token(username: str, days: int = SESSION_DAYS, purpose: str = "session", seconds: int | None = None) -> str:
+    """Signed token. purpose "session" = login cookie; "ws" = short ticket for the live camera connection."""
+    life = seconds if seconds is not None else days * 86400
+    payload = f"{purpose}|{username}|{int(time.time()) + life}".encode()
     sig = hmac.new(SECRET, payload, hashlib.sha256).digest()
     return f"{_b64(payload)}.{_b64(sig)}"
 
 
-def read_token(token: str | None) -> str | None:
-    """The user name in a valid, unexpired token, else None."""
+def read_token(token: str | None, purpose: str = "session") -> str | None:
+    """The user name in a valid, unexpired token made for `purpose`, else None."""
     if not token or "." not in token:
         return None
     try:
@@ -67,8 +72,9 @@ def read_token(token: str | None) -> str | None:
     if not hmac.compare_digest(sig, hmac.new(SECRET, payload, hashlib.sha256).digest()):
         return None
     try:
-        user, expires = payload.decode().rsplit("|", 1)
-        if int(expires) < time.time():
+        kind, rest = payload.decode().split("|", 1)
+        user, expires = rest.rsplit("|", 1)
+        if kind != purpose or int(expires) < time.time():
             return None
     except ValueError:
         return None
@@ -146,12 +152,24 @@ def _allowed(method: str, path: str) -> bool:
     return False
 
 
+def _forwarded(headers: list[tuple[bytes, bytes]]) -> bool:
+    """True for a request that came through a proxy/tunnel from the internet."""
+    return any(k.lower() in (b"x-forwarded-for", b"tailscale-funnel-request") for k, _ in headers)
+
+
 class AuthMiddleware:
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] not in ("http", "websocket") or not scope["path"].startswith(PROTECTED) or scope["path"] in PUBLIC:
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        # Requests from the internet (through Tailscale Funnel, Vercel or another proxy) carry
+        # X-Forwarded-For. They may only use the app's API; the old routes (/history, /uploads,
+        # /upload, /detect...) and /docs have no login and stay available on this laptop only.
+        if not scope["path"].startswith(("/auth/", *[p + "/" for p in PROTECTED])) and _forwarded(scope["headers"]):
+            return await self._deny(scope, receive, send, 404, "Not found")
+        if not scope["path"].startswith(PROTECTED) or scope["path"] in PUBLIC:
             return await self.app(scope, receive, send)
 
         is_ws = scope["type"] == "websocket"
@@ -159,6 +177,11 @@ class AuthMiddleware:
         if method == "HEAD":
             method = "GET"
         user = read_token(cookie_from_headers(scope["headers"]))
+        query = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
+        if user is None and is_ws and scope["path"] == "/vision/ws":
+            # Live camera opened directly on the backend (the web app is hosted elsewhere, e.g. Vercel,
+            # which can't forward WebSockets): a short ticket from /auth/ws-ticket replaces the cookie.
+            user = read_token(dict(query).get("ticket"), purpose="ws")
 
         if user is None:
             return await self._deny(scope, receive, send, 401, "Please log in")
@@ -168,7 +191,7 @@ class AuthMiddleware:
         # The session decides who the user is; drop anything the browser claimed.
         headers = [(k, v) for k, v in scope["headers"] if k.lower() != b"x-user-id"]
         headers.append((b"x-user-id", user.encode()))
-        query = [(k, v) for k, v in parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True) if k != "user_id"]
+        query = [(k, v) for k, v in query if k not in ("user_id", "ticket")]
         query.append(("user_id", user))
         scope = dict(scope, headers=headers, query_string=urlencode(query).encode(), auth_user=user)
         return await self.app(scope, receive, send)

@@ -293,6 +293,7 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
         gps_lat: Optional[float] = Form(None, description="device latitude when the photo was taken (optional)"),
         gps_lon: Optional[float] = Form(None, description="device longitude (optional)"),
         gps_accuracy_m: Optional[float] = Form(None, description="GPS accuracy in metres (optional)"),
+        look_for: Optional[str] = Form(None, description="comma separated categories to report, e.g. keys,wallet,phone"),
     ):
         data = await file.read()
         if len(data) > MAX_UPLOAD_BYTES:
@@ -310,8 +311,15 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                 # A host app with logins (FindoraAI backend) puts the signed-in user in the scope; it wins over the form.
                 p.user_id = request.scope.get("auth_user") or user_id or service.cfg.memory.user_id
                 p.set_gps({"lat": gps_lat, "lon": gps_lon, "accuracy_m": gps_accuracy_m} if gps_lat is not None and gps_lon is not None else None)
-                res = p.detect_image(frame, emit=emit_events, hand_only=hand_only, only_registered=only_registered)
-                p.set_gps(None)  # the photo pipeline is shared between users: never keep a position
+                default_look_for = list(p.cfg.detection.look_for)
+                if look_for is not None:
+                    p.set_look_for(look_for)
+                try:
+                    res = p.detect_image(frame, emit=emit_events, hand_only=hand_only, only_registered=only_registered)
+                finally:
+                    # the photo pipeline is shared between users: never keep a position or someone's choices
+                    p.set_gps(None)
+                    p.cfg.detection.look_for = default_look_for
                 out = res.to_dict(include_event_images=include_images)
                 if annotate:
                     shown = preview_frame(p, frame, res)
@@ -330,6 +338,7 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
         annotate: bool = Query(False),
         wearable: Optional[bool] = Query(None),
         only_registered: Optional[bool] = Query(None),
+        look_for: Optional[str] = Query(None),
     ):
         await websocket.accept()
         pipeline = await run_in_threadpool(service.new_pipeline, camera_id, camera_name, user_id, hand_only)
@@ -337,6 +346,8 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
             pipeline.cfg.interaction.wearable = bool(wearable)
         if only_registered is not None:
             pipeline.set_only_registered(only_registered)
+        if look_for is not None:
+            pipeline.set_look_for(look_for)
         service.sessions += 1
         try:
             while True:
@@ -357,12 +368,15 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                             pipeline.cfg.interaction.wearable = bool(payload["wearable"])
                         if "only_registered" in payload:
                             pipeline.set_only_registered(bool(payload["only_registered"]))
+                        if "look_for" in payload:
+                            pipeline.set_look_for(payload["look_for"])
                         if "gps" in payload:  # {"lat", "lon", "accuracy_m"} or null to stop sending the position
                             pipeline.set_gps(payload["gps"])
                         if payload.get("camera_name"):
                             pipeline.camera_name = str(payload["camera_name"])[:64]
                         await websocket.send_json({"type": "config_ok", "hand_only": pipeline.hand_only, "wearable": pipeline.cfg.interaction.wearable,
-                                                   "only_registered": pipeline.cfg.my_items.only_registered, "camera_name": pipeline.camera_name})
+                                                   "only_registered": pipeline.cfg.my_items.only_registered, "look_for": pipeline.cfg.detection.look_for,
+                                                   "camera_name": pipeline.camera_name})
                         continue
                     if payload.get("type") == "reset":
                         pipeline.reset()

@@ -14,7 +14,8 @@ python-multipart
 #   both use the same folder and the plain one removes GPU support.
 protobuf>=4.25.3,<5
 onnx>=1.16,<1.18
-onnxruntime-directml==1.24.4
+onnxruntime-directml==1.24.4 ; sys_platform == "win32"
+onnxruntime>=1.20 ; sys_platform != "win32"
 
 # needed only for the legacy /detect route (yolov8n / best.pt)
 ultralytics

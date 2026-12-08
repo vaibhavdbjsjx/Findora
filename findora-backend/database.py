@@ -12,9 +12,16 @@ load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
 # PostgreSQL connection.
 # Format: postgresql+psycopg2://USER:PASSWORD@HOST:PORT/DATABASE
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL is not set — copy findora-backend/.env.example to .env and fill it in")
+    raise RuntimeError("DATABASE_URL is not set — copy findora-backend/.env.example to .env and fill it in "
+                       "(on Hugging Face: add it as a Secret in the Space settings)")
+# Hosted databases (Neon, Supabase, Render...) hand out "postgres://" or "postgresql://" URLs;
+# SQLAlchemy needs the driver named.
+for _prefix in ("postgres://", "postgresql://"):
+    if DATABASE_URL.startswith(_prefix):
+        DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len(_prefix):]
+        break
 
 engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)

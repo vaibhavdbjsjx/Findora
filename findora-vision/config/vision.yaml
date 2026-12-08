@@ -27,7 +27,12 @@ model:
 detection:
   conf: 0.25                # global fallback; each class has its own threshold in the model's .json
   iou: 0.5
-  class_conf: {}            # e.g. {keys: 0.18, wallet: 0.3}
+  # phone 0.40 (model default 0.30): on the user's real camera frames, real phones scored 0.43-0.79 and
+  # most wrong "phone" boxes (ID cards, SIM packets, duplicates) 0.30-0.39.
+  class_conf: {phone: 0.40}
+  # Items to report. The others the model knows (remote, earbuds, glasses, bag) can be switched on in the
+  # app; in real rooms they were nearly always mistakes (a mouse / bottle / cream tube called "TV remote").
+  look_for: [keys, wallet, phone, watch]
   hand_zoom: true           # re-detect inside each hand at high resolution (big accuracy gain for small items)
   hand_zoom_scale: 2.4
   hand_zoom_min_px: 192

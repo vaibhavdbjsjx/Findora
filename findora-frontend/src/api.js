@@ -33,7 +33,12 @@ async function request(path, options = {}) {
   }
   if (!res.ok) {
     const detail = data?.detail;
-    throw new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`);
+    if (typeof detail === "string") throw new Error(detail);
+    if ([502, 503, 504].includes(res.status)) {
+      // A free cloud server (Hugging Face) sleeps when unused and needs a minute to start.
+      throw new Error("The FindOra server is starting up or busy. Wait a minute and try again.");
+    }
+    throw new Error(`Request failed (${res.status})`);
   }
   return data;
 }
@@ -73,10 +78,12 @@ export const ask = (question) =>
 // handOnly: only save items that are in a hand in the photo (same rule as the live camera)
 // onlyMine: only save items that match one of your registered items (My Items)
 // gps: optional {lat, lon, accuracy_m} of this device when the photo was taken
-export const detectPhoto = (file, cameraName, handOnly = true, onlyMine = false, gps = null) => {
+// lookFor: categories to report, e.g. ["keys", "wallet", "phone", "watch"]
+export const detectPhoto = async (file, cameraName, handOnly = true, onlyMine = false, gps = null, lookFor = null) => {
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", await shrinkImage(file));
   fd.append("camera_name", cameraName);
+  if (lookFor) fd.append("look_for", lookFor.join(","));
   if (gps) {
     fd.append("gps_lat", String(gps.lat));
     fd.append("gps_lon", String(gps.lon));
@@ -88,15 +95,42 @@ export const detectPhoto = (file, cameraName, handOnly = true, onlyMine = false,
   return request("/vision/detect", { method: "POST", body: fd });
 };
 
-export const visionSocketUrl = (cameraName, handOnly, onlyMine = false) => {
+// Address of the live camera connection. Asks the backend for a short ticket first: when the web app
+// is hosted somewhere else (Vercel), the camera connects straight to the backend, where the login
+// cookie isn't available.
+export const visionSocketUrl = async (cameraName, handOnly, onlyMine = false, lookFor = null) => {
+  const { ticket, ws_base: wsBase } = await request("/auth/ws-ticket");
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
+  const base = wsBase || `${proto}://${window.location.host}`;
   const q = new URLSearchParams({
     camera_name: cameraName,
     hand_only: String(handOnly),
     only_registered: String(onlyMine),
+    ticket,
   });
-  return `${proto}://${window.location.host}/vision/ws?${q}`;
+  if (lookFor) q.set("look_for", lookFor.join(","));
+  return `${base}/vision/ws?${q}`;
 };
+
+// Phone photos are often 3-8 MB. Shrink them before uploading: faster on a CPU server and below the
+// ~4.5 MB request limit of Vercel. The AI works on ~1280 px anyway.
+export async function shrinkImage(file, maxSide = 1600, quality = 0.85) {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 1.5e6) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    return blob ? new File([blob], (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file; // unusual format: send as is
+  }
+}
+
+const shrinkAll = (files) => Promise.all([...files].map((f) => shrinkImage(f)));
 
 export const pct = (c) => Math.round((c || 0) * 100);
 
@@ -105,19 +139,19 @@ export const getMyItems = () => request("/vision/items");
 
 // anyObject: the photos show only this item; use them even if the detector calls it something
 // else (a wristwatch is usually detected as "keys").
-export const addMyItem = (name, category, files, anyObject = false) => {
+export const addMyItem = async (name, category, files, anyObject = false) => {
   const fd = new FormData();
   fd.append("name", name);
   fd.append("category", category);
   fd.append("any_object", String(anyObject));
-  for (const f of files) fd.append("files", f);
+  for (const f of await shrinkAll(files)) fd.append("files", f);
   return request("/vision/items", { method: "POST", body: fd });
 };
 
-export const addMyItemPhotos = (id, files, anyObject = false) => {
+export const addMyItemPhotos = async (id, files, anyObject = false) => {
   const fd = new FormData();
   fd.append("any_object", String(anyObject));
-  for (const f of files) fd.append("files", f);
+  for (const f of await shrinkAll(files)) fd.append("files", f);
   return request(`/vision/items/${encodeURIComponent(id)}/views`, { method: "POST", body: fd });
 };
 
