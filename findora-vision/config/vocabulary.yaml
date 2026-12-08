@@ -56,14 +56,20 @@ classes:
     kind: target
     display: Watch
     icon: "⌚"
-    conf: 0.30
-    prompts: ["wristwatch", "smartwatch"]
+    conf: 0.22
+    prompts: ["clock", "wristwatch"]
   - label: bag
     kind: target
     display: Bag
     icon: "🎒"
     conf: 0.35
     prompts: ["handbag", "backpack", "shoulder bag"]
+  - label: bottle
+    kind: target
+    display: Bottle
+    icon: "🧴"
+    conf: 0.22
+    prompts: ["bottle", "water bottle", "plastic water bottle", "drinking bottle", "reusable bottle"]
 
   # ---------------- interaction / privacy ----------------
   - label: hand

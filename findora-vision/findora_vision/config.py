@@ -59,7 +59,7 @@ class MyItemsConfig(BaseModel):
 class ModelConfig(BaseModel):
     # "auto" = the most accurate model (YOLOE-26 Large) when this computer can run it live,
     # otherwise YOLOE-26 Medium. Or give an explicit path to an .onnx file.
-    path: str = "auto"
+    path: str = "models/findora-yoloe26l.onnx"
     large: str = "models/findora-yoloe26l.onnx"
     medium: str = "models/findora-yoloe26m.onnx"
     max_live_ms: float = 380.0  # if Large is slower than this per frame, live mode uses Medium
@@ -74,8 +74,8 @@ class DetectionConfig(BaseModel):
     iou: float = 0.5
     class_conf: dict[str, float] = Field(default_factory=dict)  # per-label overrides
     # Which personal items to report. Others (remote, earbuds, glasses, bag) are ignored: in real rooms
-    # they were almost always mistakes (a mouse, bottle or cream tube called "TV remote"). Empty = all.
-    look_for: list[str] = Field(default_factory=lambda: ["keys", "wallet", "phone", "watch"])
+    # they were almost always mistakes (a mouse or cream tube called "TV remote"). Empty = all.
+    look_for: list[str] = Field(default_factory=lambda: ["keys", "wallet", "phone", "bottle", "watch"])
     max_detections: int = 100
     hand_zoom: bool = True  # second high-resolution pass inside each hand area (small items!)
     hand_zoom_scale: float = 2.4  # hand box grown by this factor for the zoom crop

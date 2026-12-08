@@ -31,6 +31,7 @@ ITEM_COLORS = {
     "earbuds": _bgr("#9B7BD4"),
     "watch": _bgr("#C9A227"),
     "bag": _bgr("#A0522D"),
+    "bottle": _bgr("#3E9E8F"),
 }
 DEFAULT_ITEM = _bgr("#D97757")
 ACCENT = _bgr("#D97757")

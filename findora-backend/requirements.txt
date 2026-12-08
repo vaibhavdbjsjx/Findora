@@ -3,6 +3,7 @@ uvicorn[standard]
 sqlalchemy
 psycopg2-binary
 python-multipart
+python-dotenv
 
 # Findora Vision + Findora Memory (installed from the sibling folders)
 -e ../findora-memory
@@ -17,7 +18,5 @@ onnx>=1.16,<1.18
 onnxruntime-directml==1.24.4 ; sys_platform == "win32"
 onnxruntime>=1.20 ; sys_platform != "win32"
 
-# needed only for the legacy /detect route (yolov8n / best.pt)
-ultralytics
 mediapipe
 numpy

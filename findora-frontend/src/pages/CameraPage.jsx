@@ -10,10 +10,10 @@ const STATUS = {
   idle: { text: "Tracking", color: "#94a3b8" },
 };
 
-// Detection is automatic. The server reports keys, wallet, phone and watch (config/vision.yaml
+// Detection is automatic. The server reports keys, wallet, phone, bottle and watch (config/vision.yaml
 // detection.look_for); the other classes the model knows (TV remote, earbuds, glasses, bag) were
 // almost always mistakes in real rooms. Used here only to explain an empty result.
-const TRACKED = ["keys", "wallet", "phone", "watch"];
+const TRACKED = ["keys", "wallet", "phone", "bottle", "watch"];
 
 // One GPS reading (used when a photo is uploaded before the position is known). Null if not possible.
 const readPositionOnce = (timeoutMs = 8000) =>
@@ -144,7 +144,11 @@ export default function CameraPage() {
       ws.onopen = () => {
         setStats("Connected — analysing…");
         if (gpsRef.current) ws.send(JSON.stringify({ type: "config", gps: gpsRef.current }));
-        const waitForVideo = () => (video.videoWidth ? sendFrame() : setTimeout(waitForVideo, 100));
+        const waitForVideo = () => {
+          if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+          if (video.videoWidth) sendFrame();
+          else setTimeout(waitForVideo, 100);
+        };
         waitForVideo();
       };
       ws.onmessage = (m) => {
@@ -266,7 +270,7 @@ export default function CameraPage() {
       let message = "Nothing found in this photo.";
       if (found.length) message = `${found.length} item(s) found in ${Math.round(r.inference_ms || 0)} ms — saved to memory`;
       else if (all.length && skippedKinds.length === all.length)
-        message = `Only saw ${skippedKinds.join(", ")}, — FindOra only remembers keys, wallets, phones and watches. Nothing saved.`;
+        message = `Only saw ${skippedKinds.join(", ")} — FindOra only remembers keys, wallets, phones, bottles and watches. Nothing saved.`;
       else if (all.length && handOnly) message = "No item in a hand in this photo. Turn off “Only items in my hand” to save everything.";
       setStats(message);
     } catch (err) {

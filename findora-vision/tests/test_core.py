@@ -91,6 +91,11 @@ def test_cross_class_duplicates_are_suppressed():
     c = Detection("hand", "hand", 0.7, [0, 0, 100, 100])
     kept = suppress_cross_class([a, c, b])
     assert [k.label for k in kept] == ["keys", "hand"]
+    # When priority_labels (look_for) is set, an ignored class never suppresses an active class
+    ignored_stronger = Detection("glasses", "target", 0.7, [0, 0, 100, 100])
+    wanted_weaker = Detection("keys", "target", 0.5, [2, 2, 100, 100])
+    kept_pri = suppress_cross_class([ignored_stronger, wanted_weaker], priority_labels={"keys", "wallet", "phone", "bottle", "watch"})
+    assert [k.label for k in kept_pri] == ["keys"]
 
 
 # ---------------------------------------------------------------- tracker

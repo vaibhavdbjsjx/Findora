@@ -42,11 +42,20 @@ const isFree = (port) =>
 
 const pidsOn = (port) => {
   try {
-    const out = execSync(`netstat -ano -p tcp`, { encoding: "utf8" });
-    return [...new Set(out.split(/\r?\n/)
-      .filter((l) => /LISTENING/.test(l) && new RegExp(`:${port}\\s`).test(l))
-      .map((l) => l.trim().split(/\s+/).pop())
-      .filter((pid) => pid && pid !== "0"))];
+    if (process.platform === "win32") {
+      const out = execSync(`netstat -ano -p tcp`, { encoding: "utf8" });
+      return [
+        ...new Set(
+          out
+            .split(/\r?\n/)
+            .filter((l) => /LISTENING/.test(l) && new RegExp(`:${port}\\s`).test(l))
+            .map((l) => l.trim().split(/\s+/).pop())
+            .filter((pid) => pid && pid !== "0")
+        ),
+      ];
+    }
+    const out = execSync(`lsof -ti :${port}`, { encoding: "utf8" });
+    return [...new Set(out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))];
   } catch {
     return [];
   }
@@ -59,7 +68,11 @@ const pidsOn = (port) => {
     if (mode === "stop") {
       for (const pid of pidsOn(port)) {
         try {
-          execSync(`taskkill /PID ${pid} /T /F`, { stdio: "ignore" });
+          if (process.platform === "win32") {
+            execSync(`taskkill /PID ${pid} /T /F`, { stdio: "ignore" });
+          } else {
+            process.kill(Number(pid), "SIGTERM");
+          }
           console.log(`stopped ${name} port ${port} (pid ${pid})`);
         } catch {
           console.log(`could not stop pid ${pid} on port ${port}`);

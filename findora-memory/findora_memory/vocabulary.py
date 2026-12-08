@@ -11,6 +11,7 @@ ITEMS: dict[str, dict] = {
     "earbuds": {"display": "Earbuds", "icon": "🎧", "aliases": ["earbuds", "earbud", "earphones", "airpods", "buds", "headphones", "earbuds case"]},
     "watch": {"display": "Watch", "icon": "⌚", "aliases": ["watch", "wristwatch", "smartwatch", "smart watch"]},
     "bag": {"display": "Bag", "icon": "🎒", "aliases": ["bag", "backpack", "handbag", "school bag", "laptop bag", "rucksack"]},
+    "bottle": {"display": "Bottle", "icon": "🧴", "aliases": ["bottle", "water bottle", "plastic bottle", "drinking bottle", "flask", "thermos", "sipper"]},
 }
 
 ANCHORS: dict[str, list[str]] = {

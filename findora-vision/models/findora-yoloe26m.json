@@ -2,7 +2,7 @@
   "name": "findora-yoloe26m",
   "base_model": "yoloe-26m-seg.pt",
   "imgsz": 640,
-  "built_at": "2026-11-20T14:33:19",
+  "built_at": "2026-12-08T19:53:14",
   "classes": [
     {
       "index": 0,
@@ -92,10 +92,10 @@
       "kind": "target",
       "display": "Watch",
       "icon": "⌚",
-      "conf": 0.3,
+      "conf": 0.22,
       "prompts": [
-        "wristwatch",
-        "smartwatch"
+        "clock",
+        "wristwatch"
       ]
     },
     {
@@ -113,6 +113,21 @@
     },
     {
       "index": 8,
+      "label": "bottle",
+      "kind": "target",
+      "display": "Bottle",
+      "icon": "🧴",
+      "conf": 0.22,
+      "prompts": [
+        "bottle",
+        "water bottle",
+        "plastic water bottle",
+        "drinking bottle",
+        "reusable bottle"
+      ]
+    },
+    {
+      "index": 9,
       "label": "hand",
       "kind": "hand",
       "display": "Hand",
@@ -125,7 +140,7 @@
       ]
     },
     {
-      "index": 9,
+      "index": 10,
       "label": "face",
       "kind": "face",
       "display": "Face",
@@ -137,7 +152,7 @@
       ]
     },
     {
-      "index": 10,
+      "index": 11,
       "label": "table",
       "kind": "anchor",
       "display": "table",
@@ -150,7 +165,7 @@
       ]
     },
     {
-      "index": 11,
+      "index": 12,
       "label": "desk",
       "kind": "anchor",
       "display": "desk",
@@ -163,7 +178,7 @@
       ]
     },
     {
-      "index": 12,
+      "index": 13,
       "label": "sofa",
       "kind": "anchor",
       "display": "sofa",
@@ -175,7 +190,7 @@
       ]
     },
     {
-      "index": 13,
+      "index": 14,
       "label": "bed",
       "kind": "anchor",
       "display": "bed",
@@ -186,7 +201,7 @@
       ]
     },
     {
-      "index": 14,
+      "index": 15,
       "label": "chair",
       "kind": "anchor",
       "display": "chair",
@@ -197,7 +212,7 @@
       ]
     },
     {
-      "index": 15,
+      "index": 16,
       "label": "shelf",
       "kind": "anchor",
       "display": "shelf",
@@ -210,7 +225,7 @@
       ]
     },
     {
-      "index": 16,
+      "index": 17,
       "label": "cabinet",
       "kind": "anchor",
       "display": "cabinet",
@@ -223,7 +238,7 @@
       ]
     },
     {
-      "index": 17,
+      "index": 18,
       "label": "counter",
       "kind": "anchor",
       "display": "kitchen counter",
@@ -235,7 +250,7 @@
       ]
     },
     {
-      "index": 18,
+      "index": 19,
       "label": "nightstand",
       "kind": "anchor",
       "display": "nightstand",

@@ -50,13 +50,13 @@ The tables are created automatically when the backend starts.
 
 ## 4. Install everything
 
-Open a terminal (PowerShell) in the project folder and run:
+Open a terminal (PowerShell / Command Prompt / Terminal) in the project folder and run:
 
 ```
 npm run setup
 ```
 
-This creates the Python environment and installs all Python and JavaScript packages (10–20 minutes the first time).
+or on Windows, double-click `setup.bat`. This creates `findora-backend/venv`, installs all Python and JavaScript packages, and creates `.env` files from `.env.example` if missing.
 
 ## 5. Settings
 
@@ -74,7 +74,7 @@ This creates the Python environment and installs all Python and JavaScript packa
 npm run dev
 ```
 
-or double-click `start-findora.bat`. Wait 30–60 s for `[backend] Application startup complete`, then open
+or on Windows, double-click `run.bat` (or `start-findora.bat`). Wait 30–60 s for `[backend] Application startup complete`, then open
 **http://localhost:5173**, click **Create an account**, and you're in.
 
 From a phone on the same Wi-Fi open `http://<laptop-ip>:5173` (the IP is printed by Vite as "Network").

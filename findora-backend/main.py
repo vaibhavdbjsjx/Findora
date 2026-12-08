@@ -131,6 +131,12 @@ vision = VisionService(
         CallbackSink(on_vision_event),
     ]),
 )
+_target_classes = ", ".join(f"{c.index}:{c.label}" for c in vision.detector.classes if c.kind == "target")
+print(
+    f"[backend] Vision model loaded: {vision.detector.model_path.resolve()} | "
+    f"providers={vision.detector.providers} | targets=[{_target_classes}] | "
+    f"look_for={vision_cfg.detection.look_for}"
+)
 
 app.include_router(create_memory_router(memory))   # /memory/*
 app.include_router(create_vision_router(vision))   # /vision/*
@@ -273,13 +279,14 @@ async def upload(object_name: str = Form(...),
 
 
 @app.post("/detect")
-async def detect_api(image: UploadFile = File(...), db: Session = Depends(get_db)):
-    """Legacy detector (yolov8n/best.pt). The app now uses /vision/detect instead."""
-    from detector import detect   # imported here so the other routes work without ML packages
+async def detect_api(image: UploadFile = File(...), hand_only: bool = Form(True), db: Session = Depends(get_db)):
+    """Single-frame detection route powered by Findora Vision (YOLOE-26 + MediaPipe)."""
+    from detector import detect, use_vision_service   # imported here so the other routes work without ML packages
 
+    use_vision_service(vision)
     data = await image.read()
     try:
-        dets, w, h = detect(data)
+        dets, w, h = detect(data, hand_only=hand_only)
     except ValueError as e:
         raise HTTPException(400, str(e))
 

@@ -132,14 +132,23 @@ def decode_end2end(out: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]
     return pred[:, :4].copy(), pred[:, 4].copy(), pred[:, 5].astype(np.int64)
 
 
-def suppress_cross_class(dets: list["Detection"], iou_thr: float = 0.65) -> list["Detection"]:
+def suppress_cross_class(
+    dets: list["Detection"],
+    iou_thr: float = 0.65,
+    priority_labels: Optional[set[str]] = None,
+) -> list["Detection"]:
     """One physical item = one label: drop a personal-item box that heavily overlaps a stronger
     personal-item box of another class (e.g. 'glasses' and 'keys' on the same bracelet).
-    Expects `dets` sorted by confidence (highest first)."""
+    When `priority_labels` (look_for) is set, active labels are evaluated first so an ignored
+    class (like 'glasses' or 'remote') never suppresses an active class like 'keys'."""
     from .geometry import iou as _iou
 
+    ordered = sorted(
+        dets,
+        key=lambda d: (0 if (not priority_labels or d.kind != "target" or d.label in priority_labels) else 1, -d.confidence),
+    )
     kept: list[Detection] = []
-    for d in dets:
+    for d in ordered:
         if d.kind == "target" and any(k.kind == "target" and k.label != d.label and _iou(k.box, d.box) >= iou_thr for k in kept):
             continue
         kept.append(d)
@@ -180,6 +189,7 @@ class Detector:
         max_detections: int = 100,
         threads: int = 0,
         providers: str = "auto",
+        priority_labels: Optional[set[str]] = None,
     ):
         import onnxruntime as ort
 
@@ -194,9 +204,12 @@ class Detector:
         if not labels_path.exists():
             raise FileNotFoundError(f"Labels file not found: {labels_path}")
         self.classes, self.meta = load_class_info(labels_path)
+        if not self.classes:
+            raise ValueError(f"Labels file has no classes: {labels_path}")
         self.num_classes = len(self.classes)
         self.iou = iou
         self.max_detections = max_detections
+        self.priority_labels = set(priority_labels) if priority_labels else None
         # Per-class thresholds: vocabulary default < global floor override < explicit per-class override
         overrides = class_conf or {}
         self.thresholds = np.array(
@@ -211,11 +224,27 @@ class Detector:
         self.input_name = inp.name
         shape = inp.shape
         self.imgsz = int(shape[2]) if isinstance(shape[2], int) else int(self.meta.get("imgsz", 640))
-        self.output_name = self.session.get_outputs()[0].name
+        out0 = self.session.get_outputs()[0]
+        self.output_name = out0.name
+        out_shape = out0.shape
+        if len(out_shape) == 3 and isinstance(out_shape[1], int) and isinstance(out_shape[2], int):
+            if out_shape[2] > out_shape[1] and out_shape[1] < 4 + self.num_classes:
+                raise ValueError(
+                    f"Model {self.model_path.name} output shape {out_shape} is incompatible with "
+                    f"{self.num_classes} classes in {labels_path.name}"
+                )
         self._lock = threading.Lock()
         self.last_inference_ms = 0.0
         self.last_candidates: list[Detection] = []
-        log.info("Detector ready: %s (%d classes, imgsz=%d, providers=%s)", self.model_path.name, self.num_classes, self.imgsz, self.providers)
+        target_summary = ", ".join(f"{c.index}:{c.label}" for c in self.classes if c.kind == "target")
+        log.info(
+            "Detector ready: %s (%d classes, imgsz=%d, providers=%s, targets=[%s])",
+            self.model_path.resolve(),
+            self.num_classes,
+            self.imgsz,
+            self.providers,
+            target_summary,
+        )
 
     # ------------------------------------------------------------------
     def _create_session(self, ort, threads: int, providers: str):
@@ -322,7 +351,7 @@ class Detector:
             ci = self.classes[int(c)]
             dets.append(Detection(ci.label, ci.kind, float(s), [float(v) for v in b], ci.index, ci.display))
         dets.sort(key=lambda d: -d.confidence)
-        return suppress_cross_class(dets)[: self.max_detections]
+        return suppress_cross_class(dets, priority_labels=getattr(self, "priority_labels", None))[: self.max_detections]
 
     def _remember_candidates(self, boxes, scores, cls, info) -> None:
         """Keep the strongest personal-item candidates, even below threshold (debug score overlay)."""

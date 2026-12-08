@@ -23,7 +23,8 @@ for _prefix in ("postgres://", "postgresql://"):
         DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len(_prefix):]
         break
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+_engine_kwargs = {"connect_args": {"check_same_thread": False}} if DATABASE_URL.startswith("sqlite") else {"pool_pre_ping": True}
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 Base = declarative_base()
 

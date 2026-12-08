@@ -26,7 +26,7 @@ import numpy as np
 
 from .config import VisionConfig, load_zones, resolve_path
 from .contracts import DetectionEvent, GeoPoint
-from .detector import Detection, Detector
+from .detector import Detection, Detector, suppress_cross_class
 from .geometry import expand, iou
 from .hands import Hand, build_hand_tracker, merge_hands
 from .interaction import InteractionEngine, ItemEvent, item_is_relevant, near_hand
@@ -125,8 +125,10 @@ _DETECTORS: dict[tuple, Detector] = {}
 
 def _load_detector(cfg: VisionConfig, path, labels=None, providers: Optional[str] = None) -> Detector:
     providers = providers or cfg.model.providers
-    key = (str(path), str(labels), providers, cfg.model.threads, cfg.detection.conf, cfg.detection.iou, tuple(sorted(cfg.detection.class_conf.items())))
+    look_for = tuple(sorted(cfg.detection.look_for))
+    key = (str(path), str(labels), providers, cfg.model.threads, cfg.detection.conf, cfg.detection.iou, tuple(sorted(cfg.detection.class_conf.items())), look_for)
     if key not in _DETECTORS:
+        priority = set(cfg.detection.look_for) if cfg.detection.look_for else None
         det = Detector(
             path,
             labels,
@@ -136,11 +138,12 @@ def _load_detector(cfg: VisionConfig, path, labels=None, providers: Optional[str
             max_detections=cfg.detection.max_detections,
             threads=cfg.model.threads,
             providers=providers,
+            priority_labels=priority,
         )
         if det.accelerated and not _self_test(det):
             log.warning("%s on %s failed the startup self-test (some graphics drivers give wrong results) — using the CPU instead", det.model_path.name, det.providers[0])
             det = Detector(path, labels, conf=cfg.detection.conf, iou=cfg.detection.iou, class_conf=cfg.detection.class_conf,
-                           max_detections=cfg.detection.max_detections, threads=cfg.model.threads, providers="cpu")
+                           max_detections=cfg.detection.max_detections, threads=cfg.model.threads, providers="cpu", priority_labels=priority)
         _DETECTORS[key] = det
     return _DETECTORS[key]
 
@@ -198,7 +201,7 @@ def build_detector(cfg: VisionConfig, purpose: str = "live") -> Detector:
     raise FileNotFoundError(f"No detector model found. Expected {large} or {medium} (they ship inside the zip under models/).")
 
 
-def merge_detections(base: list[Detection], extra: list[Detection], iou_thr: float = 0.45) -> list[Detection]:
+def merge_detections(base: list[Detection], extra: list[Detection], iou_thr: float = 0.45, priority_labels: Optional[set[str]] = None) -> list[Detection]:
     """Merge zoom-pass detections into the full-frame ones (same label + overlap -> keep the stronger)."""
     out = list(base)
     for d in extra:
@@ -211,7 +214,8 @@ def merge_detections(base: list[Detection], extra: list[Detection], iou_thr: flo
             out.append(d)
         elif d.confidence > out[dup].confidence:
             out[dup] = d
-    return out
+    out.sort(key=lambda d: -d.confidence)
+    return suppress_cross_class(out, priority_labels=priority_labels)
 
 
 def enhance_if_dark(frame: np.ndarray, threshold: float) -> tuple[np.ndarray, bool]:
@@ -372,9 +376,10 @@ class FindoraPipeline:
                     continue
                 d.box = [d.box[0] + x1, d.box[1] + y1, d.box[2] + x1, d.box[3] + y1]
                 extra.append(d)
-            self.candidates += det.last_candidates and [
-                Detection(c.label, c.kind, c.confidence, [c.box[0] + x1, c.box[1] + y1, c.box[2] + x1, c.box[3] + y1], c.class_index, c.display) for c in det.last_candidates
-            ]
+            if det.last_candidates:
+                self.candidates += [
+                    Detection(c.label, c.kind, c.confidence, [c.box[0] + x1, c.box[1] + y1, c.box[2] + x1, c.box[3] + y1], c.class_index, c.display) for c in det.last_candidates
+                ]
         if refine_full:
             passes += 1
             extra += [d for d in det.detect(frame) if d.kind == "target"]
@@ -383,7 +388,8 @@ class FindoraPipeline:
         if det is self.refine_detector and passes:
             # Adaptive: on a slow CPU the Large check runs less often, so live video stays smooth.
             self._refine_every = max(dc.refine_interval_seconds, 3.0 * det.last_inference_ms / 1000.0)
-        return merge_detections(dets, extra), passes
+        priority = set(dc.look_for) if dc.look_for else None
+        return merge_detections(dets, extra, priority_labels=priority), passes
 
     def _can_identify(self) -> bool:
         return self.registry is not None and self.registry.embedder is not None and bool(self.registry.items)
