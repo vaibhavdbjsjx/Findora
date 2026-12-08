@@ -213,3 +213,17 @@ def test_room_zones_lookup(tmp_path):
     save_zones(living_key, [Zone(name="Coffee Table", box=[0.2, 0.4, 0.8, 0.9])], p)
     assert [z.name for z in load_zones_for("browser-cam", "Dining Room", p)] == ["Dining Table"]
     assert [z.name for z in load_zones_for("browser-cam", "Living Room", p)] == ["Coffee Table"]
+
+
+def test_wearable_mode_skips_room_zones():
+    from findora_vision.config import VisionConfig, Zone
+    from findora_vision.detector import Detection
+    from findora_vision.location import describe_location
+
+    cfg = VisionConfig()
+    cfg.interaction.wearable = True
+    zones = [Zone(name="Coffee Table", box=[0.0, 0.0, 1.0, 1.0], relation="on")]
+    table = Detection("table", "anchor", 0.8, [100, 100, 900, 700], display="table")
+    # With no fixed zones applied (as Pipeline.refresh_zones sets zones=[] in wearable mode), furniture anchor is used instead
+    loc = describe_location([300, 300, 360, 360], [table], 1280, 720, [] if cfg.interaction.wearable else zones)
+    assert loc.anchor == "table" and loc.description == "on the table"

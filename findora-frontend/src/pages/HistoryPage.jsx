@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertCircle, ArrowRight, Clock, Download, History, MapPin, Navigation, RefreshCw, Search, Trash2 } from "lucide-react";
 import { deleteSighting, exportCsvUrl, getSightings, pct } from "../api";
 import { EmptyState, EventBadge, Lightbox, Thumb } from "../components/ui";
+import { useScrollReveal } from "../scrollReveal";
 
 const dayLabel = (iso) => {
   const d = new Date(iso);
@@ -23,6 +24,7 @@ export default function HistoryPage() {
   const [search, setSearch] = useState("");
   const [photo, setPhoto] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  useScrollReveal(rows?.length ?? 0);
 
   const load = useCallback(async () => {
     try {
@@ -171,6 +173,7 @@ export default function HistoryPage() {
                       <div className="small muted" style={{ marginTop: 2 }}>
                         {pct(r.confidence)}% match
                         {r.color && ` · ${r.color}`}
+                        {r.camera_mode === "wearable" ? " · Collar Cam" : ""}
                         {r.observations > 1 && ` · seen ${r.observations}×`}
                       </div>
                       {r.gps && (

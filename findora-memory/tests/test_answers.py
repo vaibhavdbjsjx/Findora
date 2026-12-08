@@ -135,3 +135,18 @@ def test_color_aware_where_query(svc):
     assert "blue bottle" in a_blue["answer"].lower() and "study" in a_blue["answer"].lower()
     a_black = svc.ask("default", "Where is my black bottle?", now=NOW + timedelta(minutes=2))
     assert "black bottle" in a_black["answer"].lower() and "living room" in a_black["answer"].lower()
+
+
+def test_home_journey_rooms_trails_and_anomalies(svc):
+    from datetime import timedelta
+    from conftest import event
+
+    svc.ingest(event("keys", "put_down", minutes_ago=60, anchor="desk", camera_id="cam-study", camera_name="Study", now=NOW))
+    svc.ingest(event("keys", "put_down", minutes_ago=30, anchor="desk", camera_id="cam-study", camera_name="Study", now=NOW + timedelta(minutes=1)))
+    svc.ingest(event("keys", "put_down", minutes_ago=5, anchor="table", camera_id="cam-living", camera_name="Living Room", now=NOW + timedelta(minutes=2)))
+
+    jr = svc.home_journey("default")
+    assert len(jr["rooms"]) == 2
+    assert len(jr["trails"]) >= 1
+    assert jr["trails"][0]["from_room"] == "Study" and jr["trails"][0]["to_room"] == "Living Room"
+    assert len(jr["anomalies"]) == 1 and "Study" in jr["anomalies"][0]["message"]

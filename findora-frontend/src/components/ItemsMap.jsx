@@ -29,9 +29,9 @@ export default function ItemsMap({ points }) {
       const ll = [p.lat, p.lon];
       bounds.push(ll);
       if (p.accuracy_m) {
-        L.circle(ll, { radius: p.accuracy_m, color: "#8b5cf6", weight: 1, fillOpacity: 0.08 }).addTo(group);
+        L.circle(ll, { radius: p.accuracy_m, color: "#e06d43", weight: 1, fillOpacity: 0.08 }).addTo(group);
       }
-      L.circleMarker(ll, { radius: 9, color: "#fff", weight: 2, fillColor: "#6d28d9", fillOpacity: 1 })
+      L.circleMarker(ll, { radius: 9, color: "#faf8f3", weight: 2, fillColor: "#d45d32", fillOpacity: 1 })
         .bindPopup(
           `${p.photo ? `<img src="${esc(p.photo)}" alt="">` : ""}<strong>${esc(p.title)}</strong><br>${esc(p.subtitle)}` +
             `<br><a href="${esc(p.mapUrl)}" target="_blank" rel="noopener">Open in Google Maps</a>`

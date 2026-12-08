@@ -19,11 +19,13 @@ import {
   exportJsonUrl,
   getCameras,
   getItems,
+  getJourney,
   getStats,
   getVisionInfo,
   getVisionZones,
 } from "../api";
 import { EmptyState } from "../components/ui";
+import { useScrollReveal } from "../scrollReveal";
 
 const formatRoomKey = (key) =>
   key.startsWith("room:")
@@ -39,23 +41,27 @@ export default function InsightsPage() {
   const [cameras, setCameras] = useState([]);
   const [visionInfo, setVisionInfo] = useState(null);
   const [zonesByRoom, setZonesByRoom] = useState({});
+  const [journeyCounts, setJourneyCounts] = useState(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  useScrollReveal(`${items?.length ?? 0}-${stats?.memories ?? 0}`);
 
   const load = useCallback(async () => {
     try {
-      const [its, st, cams, vInfo, zData] = await Promise.all([
+      const [its, st, cams, vInfo, zData, jr] = await Promise.all([
         getItems(),
         getStats(),
         getCameras(),
         getVisionInfo().catch(() => null),
         getVisionZones().catch(() => ({ all_rooms: {} })),
+        getJourney().catch(() => null),
       ]);
       setItems(its);
       setStats(st);
       setCameras(cams);
       setVisionInfo(vInfo);
       setZonesByRoom(zData.all_rooms || {});
+      setJourneyCounts(jr?.counts || null);
       setError("");
     } catch {
       setError("Can't reach the FindOra backend right now. Make sure it's running and try refreshing.");
@@ -267,6 +273,12 @@ export default function InsightsPage() {
               <span className="muted">Face privacy blur</span>
               <span className="badge badge-success">
                 <ShieldCheck size={12} style={{ verticalAlign: "-1px" }} /> Enabled locally
+              </span>
+            </div>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="muted">Camera feeds captured</span>
+              <span className="mono small">
+                {journeyCounts ? `${journeyCounts.room} Room CCTV · ${journeyCounts.wearable} Collar Cam` : "Room + Wearable ready"}
               </span>
             </div>
             <div className="row" style={{ justifyContent: "space-between" }}>

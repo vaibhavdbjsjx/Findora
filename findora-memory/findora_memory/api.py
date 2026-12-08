@@ -163,6 +163,10 @@ def create_memory_router(service: MemoryService, prefix: str = "/memory") -> API
     def cameras(u: str = Depends(user)):
         return {"cameras": service.cameras(u)}
 
+    @r.get("/journey")
+    def journey(u: str = Depends(user)):
+        return service.home_journey(u)
+
     @r.get("/stats")
     def stats(u: str = Depends(user)):
         return service.stats(u)

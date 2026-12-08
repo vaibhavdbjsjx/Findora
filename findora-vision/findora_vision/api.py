@@ -306,8 +306,8 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
         def work():
             with service._image_lock:
                 p = service.image_pipeline()
-                p.camera_id = camera_id or service.cfg.camera.camera_id
                 p.camera_name = camera_name or service.cfg.camera.camera_name
+                p.camera_id = camera_id or room_zone_key(p.camera_name, service.cfg.camera.camera_id)
                 p.refresh_zones()
                 # A host app with logins (FindoraAI backend) puts the signed-in user in the scope; it wins over the form.
                 p.user_id = request.scope.get("auth_user") or user_id or service.cfg.memory.user_id
@@ -342,9 +342,13 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
         look_for: Optional[str] = Query(None),
     ):
         await websocket.accept()
-        pipeline = await run_in_threadpool(service.new_pipeline, camera_id, camera_name, user_id, hand_only)
+        auto_cam_id = camera_id == "browser-cam"
+        init_name = "Collar Cam" if wearable else camera_name
+        init_cid = "wearable-cam" if (auto_cam_id and wearable) else (room_zone_key(init_name, camera_id) if auto_cam_id else camera_id)
+        pipeline = await run_in_threadpool(service.new_pipeline, init_cid, init_name, user_id, hand_only)
         if wearable is not None:
             pipeline.cfg.interaction.wearable = bool(wearable)
+            pipeline.refresh_zones()
         if only_registered is not None:
             pipeline.set_only_registered(only_registered)
         if look_for is not None:
@@ -367,6 +371,7 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                             pipeline.set_hand_only(bool(payload["hand_only"]))
                         if "wearable" in payload:
                             pipeline.cfg.interaction.wearable = bool(payload["wearable"])
+                            pipeline.refresh_zones()
                         if "only_registered" in payload:
                             pipeline.set_only_registered(bool(payload["only_registered"]))
                         if "look_for" in payload:
@@ -375,7 +380,13 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                             pipeline.set_gps(payload["gps"])
                         if payload.get("camera_name"):
                             pipeline.camera_name = str(payload["camera_name"])[:64]
-                            pipeline.refresh_zones()
+                        if auto_cam_id:
+                            if pipeline.cfg.interaction.wearable:
+                                pipeline.camera_id = "wearable-cam"
+                                pipeline.camera_name = "Collar Cam"
+                            else:
+                                pipeline.camera_id = room_zone_key(pipeline.camera_name, "browser-cam")
+                        pipeline.refresh_zones()
                         await websocket.send_json({"type": "config_ok", "hand_only": pipeline.hand_only, "wearable": pipeline.cfg.interaction.wearable,
                                                    "only_registered": pipeline.cfg.my_items.only_registered, "look_for": pipeline.cfg.detection.look_for,
                                                    "camera_name": pipeline.camera_name})

@@ -94,6 +94,8 @@ export const getStats = () => request("/memory/stats");
 
 export const getCameras = () => request("/memory/cameras").then((d) => d.cameras || []);
 
+export const getJourney = () => request("/memory/journey");
+
 export const deleteSighting = (id) => request(`/memory/sightings/${id}`, { method: "DELETE" });
 
 export const getVisionInfo = () => request("/vision/info");
@@ -142,7 +144,7 @@ export const detectPhoto = async (file, cameraName, handOnly = true, onlyMine = 
 // Address of the live camera connection. Asks the backend for a short ticket first: when the web app
 // is hosted somewhere else (Vercel), the camera connects straight to the backend, where the login
 // cookie isn't available.
-export const visionSocketUrl = async (cameraName, handOnly, onlyMine = false, lookFor = null) => {
+export const visionSocketUrl = async (cameraName, handOnly, onlyMine = false, lookFor = null, wearable = false) => {
   const { ticket, ws_base: wsBase } = await request("/auth/ws-ticket");
   const proto = window.location.protocol === "https:" ? "wss" : "ws";
   const base = wsBase || `${proto}://${window.location.host}`;
@@ -150,6 +152,7 @@ export const visionSocketUrl = async (cameraName, handOnly, onlyMine = false, lo
     camera_name: cameraName,
     hand_only: String(handOnly),
     only_registered: String(onlyMine),
+    wearable: String(Boolean(wearable)),
     ticket,
   });
   if (lookFor) q.set("look_for", lookFor.join(","));

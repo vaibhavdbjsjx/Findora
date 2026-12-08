@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertCircle, BookmarkPlus, Camera, Check, Crosshair, Hand, ImageUp, Loader2, MapPin, Navigation, Radar, ScanSearch, Sparkles, Trash2, Video, VideoOff, Volume2, VolumeX, X } from "lucide-react";
+import { AlertCircle, BookmarkPlus, Camera, Cctv, Check, Crosshair, Hand, ImageUp, Loader2, MapPin, Navigation, Radar, ScanSearch, Shirt, Sparkles, Trash2, Video, VideoOff, Volume2, VolumeX, X } from "lucide-react";
 import { deleteVisionZone, detectPhoto, getVisionZones, pct, saveVisionZone, visionSocketUrl } from "../api";
 import { EmptyState, EventBadge } from "../components/ui";
+import { useScrollReveal } from "../scrollReveal";
 import { playRadarPing } from "../voice";
 
 const SPOT_PRESETS = ["Dining Table", "Coffee Table", "Study Desk", "Kitchen Counter", "Nightstand", "Key Hook"];
 
 const STATUS = {
   in_hand: { text: "In hand", color: "#22c55e" },
-  placed: { text: "Placed", color: "#a78bfa" },
-  seen: { text: "Seen", color: "#a78bfa" },
-  idle: { text: "Tracking", color: "#94a3b8" },
+  placed: { text: "Placed", color: "#e06d43" },
+  seen: { text: "Seen", color: "#e06d43" },
+  idle: { text: "Tracking", color: "#988e80" },
 };
 
 // Detection is automatic. The server reports keys, wallet, phone, bottle and watch (config/vision.yaml
@@ -43,15 +44,15 @@ function drawResult(canvas, result, findTarget = "") {
   ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
   for (const z of result.zones || []) {
     const [x1, y1, x2, y2] = z.bbox;
-    ctx.strokeStyle = "rgba(196, 181, 253, 0.72)";
+    ctx.strokeStyle = "rgba(240, 136, 98, 0.78)";
     ctx.setLineDash([7, 5]);
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
     ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(109, 40, 217, 0.85)";
+    ctx.fillStyle = "rgba(212, 93, 50, 0.9)";
     const tag = `${z.relation} ${z.name}`;
     const tw = ctx.measureText(tag).width + 12;
     ctx.fillRect(x1, y1, tw, fontPx + 6);
-    ctx.fillStyle = "#fff";
+    ctx.fillStyle = "#fdfbf7";
     ctx.fillText(tag, x1 + 6, y1 + fontPx + 1);
   }
   for (const h of result.hands || []) {
@@ -77,7 +78,7 @@ function drawResult(canvas, result, findTarget = "") {
     const ty = y1 - th - 2 < 0 ? y1 + 2 : y1 - th - 2;
     ctx.fillStyle = color;
     ctx.fillRect(x1, ty, tw, th);
-    ctx.fillStyle = isTarget ? "#ffffff" : "#1e1035";
+    ctx.fillStyle = "#fdfbf7";
     ctx.fillText(label, x1 + 7, ty + th - 7);
   }
 }
@@ -123,12 +124,16 @@ export default function CameraPage() {
   const [spotSaving, setSpotSaving] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialFind = searchParams.get("find") || "";
-  const [findTarget, setFindTarget] = useState(() => (TRACKED.includes(initialFind.toLowerCase()) ? initialFind.toLowerCase() : ""));
+  const hasFindParam = TRACKED.includes(initialFind.toLowerCase());
+  const [camMode, setCamMode] = useState(() => (hasFindParam ? "room" : localStorage.getItem("camMode") || "room"));
+  const [findTarget, setFindTarget] = useState(() => (hasFindParam ? initialFind.toLowerCase() : ""));
   const [radarSound, setRadarSound] = useState(true);
+  const camModeRef = useRef(camMode);
   const findTargetRef = useRef(findTarget);
   const radarSoundRef = useRef(radarSound);
   const lastPingRef = useRef(0);
   const dragStartRef = useRef(null);
+  useScrollReveal(`${cameraOn}-${items.length}-${events.length}-${camMode}`);
   const viewerRef = useRef(null);
 
   const refreshRoomZones = useCallback(async (roomName) => {
@@ -217,9 +222,10 @@ export default function CameraPage() {
     };
 
     try {
-      const target = findTargetRef.current;
+      const isWearable = camModeRef.current === "wearable";
+      const target = isWearable ? "" : findTargetRef.current;
       const effectiveHandOnly = target ? false : handOnlyRef.current;
-      const ws = new WebSocket(await visionSocketUrl(roomRef.current, effectiveHandOnly, onlyMine, target ? [target] : null));
+      const ws = new WebSocket(await visionSocketUrl(roomRef.current, effectiveHandOnly, onlyMine, target ? [target] : null, isWearable));
       if (!cameraActiveRef.current) {
         ws.close();
         return;
@@ -236,6 +242,7 @@ export default function CameraPage() {
           JSON.stringify({
             type: "config",
             hand_only: effectiveHandOnly,
+            wearable: isWearable,
             only_registered: onlyMine,
             look_for: target ? [target] : TRACKED,
             camera_name: roomRef.current,
@@ -347,29 +354,43 @@ export default function CameraPage() {
     }
   };
 
-  // Tell the server when the room / hand-only / find-target / sound setting changes mid-stream
+  // Tell the server when the camera mode / room / hand-only / find-target / sound setting changes mid-stream
   useEffect(() => {
+    const isWearable = camMode === "wearable";
     roomRef.current = room;
     handOnlyRef.current = handOnly;
-    findTargetRef.current = findTarget;
+    camModeRef.current = camMode;
+    findTargetRef.current = isWearable ? "" : findTarget;
     radarSoundRef.current = radarSound;
+    localStorage.setItem("camMode", camMode);
     localStorage.setItem("roomName", room);
     localStorage.removeItem("onlyMine"); // setting from an older version
     localStorage.removeItem("lookFor"); // setting from an older version
-    refreshRoomZones(room);
+    if (!isWearable) refreshRoomZones(room);
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
+      const activeTarget = isWearable ? "" : findTarget;
       ws.send(
         JSON.stringify({
           type: "config",
-          hand_only: findTarget ? false : handOnly,
+          hand_only: activeTarget ? false : handOnly,
+          wearable: isWearable,
           only_registered: onlyMine,
-          look_for: findTarget ? [findTarget] : TRACKED,
+          look_for: activeTarget ? [activeTarget] : TRACKED,
           camera_name: room,
         })
       );
     }
-  }, [room, handOnly, findTarget, radarSound, onlyMine, refreshRoomZones]);
+  }, [camMode, room, handOnly, findTarget, radarSound, onlyMine, refreshRoomZones]);
+
+  const selectCamMode = (mode) => {
+    setCamMode(mode);
+    if (mode === "wearable") {
+      setMarkingSpot(false);
+      setDraftBox(null);
+      if (findTarget) setSearchParams({}, { replace: true });
+    }
+  };
 
   const selectFindTarget = (label) => {
     setFindTarget(label);
@@ -530,17 +551,37 @@ export default function CameraPage() {
       </div>
 
       <div className="split">
-        <div className="card">
+        <div className="card reveal">
+          <div className="mode-tabs" role="tablist" aria-label="Camera type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={camMode === "room"}
+              className={`mode-tab ${camMode === "room" ? "active" : ""}`}
+              onClick={() => selectCamMode("room")}
+            >
+              <Cctv size={16} /> Room / Home CCTV
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={camMode === "wearable"}
+              className={`mode-tab ${camMode === "wearable" ? "active" : ""}`}
+              onClick={() => selectCamMode("wearable")}
+            >
+              <Shirt size={16} /> Collar / Wearable Cam
+            </button>
+          </div>
           <div className="viewer" ref={viewerRef}>
             <video ref={videoRef} autoPlay playsInline muted hidden={!cameraOn} />
             <canvas ref={overlayRef} hidden={!cameraOn} />
             {photo && !cameraOn && <img src={photo} alt="Analysed photo" />}
             {cameraOn && (
               <span className="live-pill">
-                <span className="live-dot" /> LIVE · {room}
+                <span className="live-dot" /> LIVE · {camMode === "wearable" ? "Collar Wearable" : room}
               </span>
             )}
-            {markingSpot && (
+            {camMode === "room" && markingSpot && (
               <div
                 className="spot-draw-layer"
                 style={{ touchAction: "none" }}
@@ -583,7 +624,7 @@ export default function CameraPage() {
             <button type="button" className="btn btn-soft" disabled={busy} onClick={() => fileRef.current?.click()}>
               {busy ? <Loader2 size={17} className="spin" /> : <ImageUp size={17} />} Upload photo
             </button>
-            {(cameraOn || photo) && (
+            {camMode === "room" && (cameraOn || photo) && (
               <button
                 type="button"
                 className={`btn ${markingSpot ? "btn-primary" : "btn-soft"}`}
@@ -598,10 +639,10 @@ export default function CameraPage() {
               </button>
             )}
             <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} hidden />
-            {stats && <span className="small muted" style={{ marginLeft: "auto" }}>{stats}</span>}
+            {stats && <span className="small muted mono" style={{ marginLeft: "auto" }}>{stats}</span>}
           </div>
 
-          {markingSpot && (
+          {camMode === "room" && markingSpot && (
             <div className="spot-panel">
               <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                 <strong style={{ fontSize: 13.5 }}>Name a table or spot in {room}</strong>
@@ -665,12 +706,13 @@ export default function CameraPage() {
             </div>
           )}
 
-          {(() => {
-            const locked = findTarget
-              ? items.find((it) => it.category === findTarget || it.label === findTarget)
-              : null;
-            return (
-              <div className={`radar-banner ${locked ? "locked" : ""}`}>
+          {camMode === "room" &&
+            (() => {
+              const locked = findTarget
+                ? items.find((it) => it.category === findTarget || it.label === findTarget)
+                : null;
+              return (
+                <div className={`radar-banner ${locked ? "locked" : ""}`}>
                 <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                   <span className="row" style={{ gap: 6, fontWeight: 700 }}>
                     {locked ? <Crosshair size={16} color="var(--success)" /> : <Radar size={16} color="var(--primary)" />}
@@ -721,28 +763,36 @@ export default function CameraPage() {
           })()}
 
           <div className="settings">
-            <label className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14, color: "var(--text-2)" }}>
-              <MapPin size={16} color="var(--primary-2)" /> Room
-              <input className="input input-sm" style={{ width: 160 }} value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Room name" />
-            </label>
-            {roomZones.length > 0 && (
-              <div className="row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
-                <span className="small muted">Saved spots in {room}:</span>
-                {roomZones.map((z, idx) => (
-                  <span key={`${z.name}-${idx}`} className="chip" style={{ margin: 0, padding: "3px 9px", fontSize: 12 }}>
-                    {z.relation} {z.name}
-                    <button
-                      type="button"
-                      onClick={() => removeSpot(idx)}
-                      style={{ border: "none", background: "none", cursor: "pointer", padding: 0, marginLeft: 4, display: "inline-flex" }}
-                      title={`Remove ${z.name}`}
-                      aria-label={`Remove spot ${z.name}`}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </span>
-                ))}
+            {camMode === "wearable" ? (
+              <div className="small muted" style={{ width: "100%" }}>
+                <strong>Collar / Wearable mode:</strong> Tracks items handled in your first-person view while walking. Room table spots & radar scan are reserved for Room CCTV cameras.
               </div>
+            ) : (
+              <>
+                <label className="row" style={{ gap: 8, fontWeight: 600, fontSize: 14, color: "var(--text-2)" }}>
+                  <MapPin size={16} color="var(--primary-2)" /> Room
+                  <input className="input input-sm" style={{ width: 160 }} value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Room name" />
+                </label>
+                {roomZones.length > 0 && (
+                  <div className="row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
+                    <span className="small muted">Saved spots in {room}:</span>
+                    {roomZones.map((z, idx) => (
+                      <span key={`${z.name}-${idx}`} className="chip" style={{ margin: 0, padding: "3px 9px", fontSize: 12 }}>
+                        {z.relation} {z.name}
+                        <button
+                          type="button"
+                          onClick={() => removeSpot(idx)}
+                          style={{ border: "none", background: "none", cursor: "pointer", padding: 0, marginLeft: 4, display: "inline-flex" }}
+                          title={`Remove ${z.name}`}
+                          aria-label={`Remove spot ${z.name}`}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
             <label className="switch" title="Recommended. Saves an item only when it is in your hand, which avoids most wrong detections.">
               <input type="checkbox" checked={handOnly} onChange={(e) => setHandOnly(e.target.checked)} />

@@ -333,7 +333,10 @@ class FindoraPipeline:
         self.cfg.interaction.hand_only = bool(value)
 
     def refresh_zones(self) -> None:
-        """Load named spots for the current room (falling back to camera_id or config zones)."""
+        """Load named spots for stationary room cameras; wearable collar cams skip fixed room boxes."""
+        if self.cfg.interaction.wearable:
+            self.zones = []
+            return
         room_zones = load_zones_for(self.camera_id, self.camera_name)
         if room_zones:
             self.zones = room_zones
@@ -536,7 +539,11 @@ class FindoraPipeline:
         safe = privacy_filter(frame, [f.box for f in faces], pc.blur_faces, self.model_has_faces)
         snapshot = encode_jpeg_b64(safe, pc.jpeg_quality, pc.snapshot_max_width)
         crop = encode_jpeg_b64(crop_with_context(safe, ie.box), pc.jpeg_quality, 480)
-        label, display, extra = ie.label, ie.display, {"model": self.detector.model_path.name, "hand_backend": self.hand_backend}
+        label, display, extra = ie.label, ie.display, {
+            "model": self.detector.model_path.name,
+            "hand_backend": self.hand_backend,
+            "camera_mode": "wearable" if self.cfg.interaction.wearable else "room",
+        }
         if surface_hint:
             extra["surface_hint"] = surface_hint
         color = _dominant_color_name(frame, ie.box)

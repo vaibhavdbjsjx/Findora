@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Camera,
   CheckCircle2,
   Clock,
+  Home as HomeIcon,
   KeyRound,
   Loader2,
   Map as MapIcon,
@@ -20,9 +23,10 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { ask, currentUsername, getItems, getStats, pct } from "../api";
+import { ask, currentUsername, getItems, getJourney, getStats, pct } from "../api";
 import ItemsMap from "../components/ItemsMap";
 import { AssessmentBadge, EmptyState, Lightbox, Thumb } from "../components/ui";
+import { useScrollReveal } from "../scrollReveal";
 import { listenOnce, speakText, speechSupported, stopSpeaking, ttsSupported } from "../voice";
 
 const DEFAULT_SUGGESTIONS = ["Where did I leave my keys?", "Check my essentials", "What's on the table?"];
@@ -87,6 +91,7 @@ function ItemCard({ item, onOpen }) {
 export default function HomePage() {
   const [items, setItems] = useState(null); // null = still loading
   const [stats, setStats] = useState(null);
+  const [journey, setJourney] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState(null);
@@ -98,12 +103,18 @@ export default function HomePage() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceReply, setVoiceReply] = useState(() => localStorage.getItem("voiceReply") !== "false");
   const stopMicRef = useRef(null);
+  useScrollReveal(`${items?.length ?? "loading"}-${journey?.rooms?.length ?? 0}`);
 
   const load = useCallback(async () => {
     try {
-      const [its, st] = await Promise.all([getItems(), getStats().catch(() => null)]);
+      const [its, st, jr] = await Promise.all([
+        getItems(),
+        getStats().catch(() => null),
+        getJourney().catch(() => null),
+      ]);
       setItems(its);
       setStats(st);
+      setJourney(jr);
       setLoadError("");
     } catch {
       setLoadError("Can't reach the FindOra backend. Make sure it's running, then refresh.");
@@ -435,9 +446,105 @@ export default function HomePage() {
       ) : (
         <div className="grid">
           {items.map((it) => (
-            <ItemCard key={it.label} item={it} onOpen={setPhoto} />
+            <div className="reveal" key={it.label}>
+              <ItemCard item={it} onOpen={setPhoto} />
+            </div>
           ))}
         </div>
+      )}
+
+      {journey?.anomalies?.length > 0 && (
+        <div style={{ marginTop: 22 }}>
+          {journey.anomalies.map((an) => (
+            <div className="anomaly-banner reveal" key={an.label}>
+              <AlertTriangle size={18} />
+              <div>
+                <strong>Unusual spot for {an.display_name}:</strong> {an.message}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {journey?.rooms?.length > 0 && (
+        <section className="reveal" aria-label="Whole-home room board">
+          <div className="section-head">
+            <div>
+              <h2 className="row" style={{ gap: 8 }}>
+                <HomeIcon size={20} color="var(--primary)" /> Whole-home room board
+              </h2>
+              <p className="subtitle small">Where your belongings are resting across your connected room cameras.</p>
+            </div>
+          </div>
+          <div className="journey-grid">
+            {journey.rooms.map((rm) => (
+              <div className="room-card reveal" key={rm.room}>
+                <div className="row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+                  <strong style={{ fontSize: 15.5 }}>{rm.room}</strong>
+                  <span className="small muted">{rm.last_activity || `${rm.total_sightings} logs`}</span>
+                </div>
+                {rm.resting.length === 0 && rm.in_transit.length === 0 ? (
+                  <div className="small muted">Nothing resting here right now.</div>
+                ) : (
+                  <div className="stack" style={{ gap: 7 }}>
+                    {rm.resting.map((it) => (
+                      <div className="list-row" key={it.label} style={{ padding: "8px 10px" }}>
+                        <span style={{ fontSize: 16 }}>{it.icon}</span>
+                        <div className="grow" style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{it.display_name}</div>
+                          <div className="small muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {it.where_text} · {it.ago_text}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {rm.in_transit.map((it) => (
+                      <div className="list-row" key={it.label} style={{ padding: "8px 10px", opacity: 0.78 }}>
+                        <span style={{ fontSize: 16 }}>{it.icon}</span>
+                        <div className="grow" style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13.5 }}>{it.display_name}</div>
+                          <div className="small muted">With you / moved from here · {it.ago_text}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {journey?.trails?.length > 0 && (
+        <section className="reveal" aria-label="Object movement trails">
+          <div className="section-head">
+            <div>
+              <h2 className="row" style={{ gap: 8 }}>
+                <ArrowLeftRight size={20} color="var(--primary)" /> Cross-room object journey
+              </h2>
+              <p className="subtitle small">Recent movements inferred between rooms and spots.</p>
+            </div>
+          </div>
+          <div className="stack" style={{ gap: 8 }}>
+            {journey.trails.slice(0, 6).map((tr) => (
+              <div className="trail-row reveal" key={tr.id}>
+                <span style={{ fontSize: 18 }}>{tr.icon}</span>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 14 }}>
+                    {tr.display_name}: {tr.from_room} → {tr.to_room}
+                  </div>
+                  <div className="small muted">
+                    {tr.from_where} → {tr.to_where}
+                  </div>
+                </div>
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <span className="badge badge-primary mono">{tr.duration_text}</span>
+                  <div className="small muted" style={{ marginTop: 2 }}>{tr.ago_text}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {mapPoints.length > 0 && (

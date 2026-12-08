@@ -223,6 +223,7 @@ class MemoryService:
             ),
             "where_text": self.where_text(sg),
             "color": (sg.extra or {}).get("color"),
+            "camera_mode": (sg.extra or {}).get("camera_mode") or "room",
             "near_hand": sg.near_hand,
             "bbox": sg.bbox,
             "frame_width": sg.frame_width,
@@ -333,6 +334,136 @@ class MemoryService:
                 select(Camera, func.count(Sighting.id)).outerjoin(Sighting, Sighting.camera_pk == Camera.id).where(Camera.user_id == user_id).group_by(Camera.id).order_by(Camera.name)
             ).all()
             return [{"camera_id": c.camera_id, "name": c.name, "sightings": n, "last_event": iso(c.last_event_at)} for c, n in rows]
+
+    def home_journey(self, user_id: str = "default") -> dict:
+        """Whole-home room board, cross-room movement trails, and routine anomalies."""
+        now = utcnow()
+        with self.db.session() as s:
+            items = s.scalars(select(Item).where(Item.user_id == user_id).order_by(Item.last_seen_at.desc())).all()
+            recent_rows = s.scalars(
+                self._q(s).where(Sighting.user_id == user_id).order_by(Sighting.last_seen.desc(), Sighting.id.desc()).limit(200)
+            ).all()
+
+            rooms: dict[str, dict] = {}
+            for cam in s.scalars(select(Camera).where(Camera.user_id == user_id).order_by(Camera.name)).all():
+                key = cam.name.strip().lower()
+                rooms.setdefault(
+                    key,
+                    {
+                        "room": cam.name,
+                        "resting": [],
+                        "in_transit": [],
+                        "total_sightings": 0,
+                        "last_activity": human_ago(cam.last_event_at, now) if cam.last_event_at else None,
+                    },
+                )
+
+            by_item: dict[str, list[Sighting]] = {}
+            wearable_count = 0
+            room_count = 0
+            for sg in recent_rows:
+                rkey = (sg.camera.name if sg.camera else "Camera").strip().lower()
+                if rkey not in rooms:
+                    rooms[rkey] = {
+                        "room": sg.camera.name if sg.camera else "Camera",
+                        "resting": [],
+                        "in_transit": [],
+                        "total_sightings": 0,
+                        "last_activity": human_ago(sg.last_seen, now),
+                    }
+                rooms[rkey]["total_sightings"] += 1
+                by_item.setdefault(sg.item.label, []).append(sg)
+                if (sg.extra or {}).get("camera_mode") == "wearable":
+                    wearable_count += 1
+                else:
+                    room_count += 1
+
+            anomalies: list[dict] = []
+            trails: list[dict] = []
+
+            for it in items:
+                sgs = by_item.get(it.label) or []
+                if not sgs:
+                    continue
+                latest = sgs[0]
+                latest_d = self.sighting_dict(latest, now)
+                rkey = (latest.camera.name if latest.camera else "Camera").strip().lower()
+                entry = {
+                    "label": it.label,
+                    "display_name": it.display_name,
+                    "icon": it.icon,
+                    "where_text": latest_d["where_text"],
+                    "ago_text": latest_d["ago_text"],
+                    "color": latest_d.get("color"),
+                    "event_type": latest.event_type,
+                    "thumb_url": latest_d.get("thumb_url") or latest_d.get("crop_url"),
+                    "camera_mode": latest_d.get("camera_mode"),
+                }
+                if latest.event_type in ("picked_up", "carried_away"):
+                    rooms[rkey]["in_transit"].append(entry)
+                else:
+                    rooms[rkey]["resting"].append(entry)
+
+                # Routine anomaly check: compare latest placement vs most common placement spot when >= 3 sightings exist
+                placements = [sg for sg in sgs if sg.event_type in ("put_down", "seen")]
+                if len(placements) >= 3 and latest.event_type in ("put_down", "seen"):
+                    spot_counts: dict[tuple[str, str], int] = {}
+                    for sg in placements[1:]:
+                        cam_n = sg.camera.name if sg.camera else "Camera"
+                        spot_n = sg.anchor or "area"
+                        spot_counts[(cam_n, spot_n)] = spot_counts.get((cam_n, spot_n), 0) + 1
+                    if spot_counts:
+                        (usual_cam, usual_spot), top_hits = max(spot_counts.items(), key=lambda kv: kv[1])
+                        cur_cam = latest.camera.name if latest.camera else "Camera"
+                        cur_spot = latest.anchor or "area"
+                        if top_hits >= 2 and (cur_cam.lower() != usual_cam.lower() or cur_spot != usual_spot):
+                            anomalies.append(
+                                {
+                                    "label": it.label,
+                                    "display_name": it.display_name,
+                                    "icon": it.icon,
+                                    "usual": f"{usual_spot} in {usual_cam}",
+                                    "current": latest_d["where_text"],
+                                    "message": f"Usually in {usual_cam} ({usual_spot}), currently {latest_d['where_text']}.",
+                                    "ago_text": latest_d["ago_text"],
+                                }
+                            )
+
+                # Cross-room or spot movement transitions (chronological pairs)
+                chron = list(reversed(sgs))
+                for prev_sg, cur_sg in zip(chron, chron[1:]):
+                    prev_cam = prev_sg.camera.name if prev_sg.camera else "Camera"
+                    cur_cam = cur_sg.camera.name if cur_sg.camera else "Camera"
+                    if prev_cam.lower() != cur_cam.lower() or (
+                        prev_sg.location_text and cur_sg.location_text and prev_sg.location_text != cur_sg.location_text and cur_sg.event_type == "put_down"
+                    ):
+                        gap_s = max(0, int((from_db(cur_sg.last_seen) - from_db(prev_sg.last_seen)).total_seconds()))
+                        gap_txt = f"{gap_s // 60}m" if gap_s >= 60 else f"{gap_s}s"
+                        trails.append(
+                            {
+                                "id": f"{prev_sg.id}-{cur_sg.id}",
+                                "label": it.label,
+                                "display_name": it.display_name,
+                                "icon": it.icon,
+                                "from_room": prev_cam,
+                                "to_room": cur_cam,
+                                "from_where": self.where_text(prev_sg),
+                                "to_where": self.where_text(cur_sg),
+                                "duration_text": gap_txt,
+                                "ago_text": human_ago(cur_sg.last_seen, now),
+                                "ts": iso(cur_sg.last_seen),
+                                "camera_mode": (cur_sg.extra or {}).get("camera_mode") or "room",
+                            }
+                        )
+
+            trails.sort(key=lambda t: t["ts"], reverse=True)
+            room_list = sorted(rooms.values(), key=lambda r: (len(r["resting"]) + len(r["in_transit"]), r["total_sightings"]), reverse=True)
+            return {
+                "rooms": room_list,
+                "trails": trails[:12],
+                "anomalies": anomalies,
+                "counts": {"room": room_count, "wearable": wearable_count},
+            }
 
     def stats(self, user_id: str = "default") -> dict:
         now = utcnow()

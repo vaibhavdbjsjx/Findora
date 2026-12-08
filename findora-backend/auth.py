@@ -134,6 +134,7 @@ ALLOWED = (
     ("POST", "/memory/ask"),
     ("GET", "/memory/stats"),
     ("GET", "/memory/cameras"),
+    ("GET", "/memory/journey"),
     ("GET", "/memory/media/"),
     ("GET", "/memory/export."),
     ("POST", "/vision/detect"),
