@@ -40,7 +40,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from starlette.concurrency import run_in_threadpool
 
 from . import __version__
-from .config import VisionConfig, parse_source, resolve_path
+from .config import VisionConfig, Zone, load_all_zones, load_zones_for, parse_source, resolve_path, room_zone_key, save_zones
 from .contracts import DetectionEvent
 from .detector import Detector
 from .draw import render
@@ -308,6 +308,7 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                 p = service.image_pipeline()
                 p.camera_id = camera_id or service.cfg.camera.camera_id
                 p.camera_name = camera_name or service.cfg.camera.camera_name
+                p.refresh_zones()
                 # A host app with logins (FindoraAI backend) puts the signed-in user in the scope; it wins over the form.
                 p.user_id = request.scope.get("auth_user") or user_id or service.cfg.memory.user_id
                 p.set_gps({"lat": gps_lat, "lon": gps_lon, "accuracy_m": gps_accuracy_m} if gps_lat is not None and gps_lon is not None else None)
@@ -374,6 +375,7 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
                             pipeline.set_gps(payload["gps"])
                         if payload.get("camera_name"):
                             pipeline.camera_name = str(payload["camera_name"])[:64]
+                            pipeline.refresh_zones()
                         await websocket.send_json({"type": "config_ok", "hand_only": pipeline.hand_only, "wearable": pipeline.cfg.interaction.wearable,
                                                    "only_registered": pipeline.cfg.my_items.only_registered, "look_for": pipeline.cfg.detection.look_for,
                                                    "camera_name": pipeline.camera_name})
@@ -525,6 +527,48 @@ def create_vision_router(service: VisionService, prefix: str = "/vision") -> API
         if not with_images:
             items = [{k: v for k, v in e.items() if k != "crop_jpeg_b64"} for e in items]
         return {"events": items}
+
+    # ------------------------------------------------------------------ Named spots / tables per room
+    @r.get("/zones")
+    def list_zones(camera_name: Optional[str] = None, camera_id: Optional[str] = None):
+        key = room_zone_key(camera_name, camera_id or service.cfg.camera.camera_id)
+        all_map = {k: [z.model_dump() for z in zs] for k, zs in load_all_zones().items()}
+        zones = [z.model_dump() for z in load_zones_for(camera_id or service.cfg.camera.camera_id, camera_name)]
+        return {"key": key, "zones": zones, "all_rooms": all_map}
+
+    @r.post("/zones", status_code=201)
+    def save_zone(payload: dict):
+        name = str(payload.get("name") or "").strip()[:40]
+        box = payload.get("box")
+        relation = str(payload.get("relation") or "on").strip().lower()
+        if relation not in ("on", "in", "near", "at"):
+            relation = "on"
+        if not name or not isinstance(box, list) or len(box) != 4:
+            raise HTTPException(422, "Provide spot name and [x1, y1, x2, y2] box coordinates")
+        vals = [max(0.0, min(1.0, float(v))) for v in box]
+        if vals[2] <= vals[0] or vals[3] <= vals[1]:
+            raise HTTPException(422, "Box width and height must be positive")
+        cam_id = payload.get("camera_id") or service.cfg.camera.camera_id
+        cam_name = payload.get("camera_name")
+        key = room_zone_key(cam_name, cam_id)
+        existing = [z for z in load_all_zones().get(key, []) if z.name.lower() != name.lower()]
+        existing.append(Zone(name=name, box=vals, relation=relation))
+        save_zones(key, existing)
+        if service._image_pipeline is not None:
+            service._image_pipeline.refresh_zones()
+        return {"key": key, "zones": [z.model_dump() for z in existing]}
+
+    @r.delete("/zones")
+    def delete_zone(index: int = Query(..., ge=0), camera_name: Optional[str] = None, camera_id: Optional[str] = None, key: Optional[str] = None):
+        target_key = key or room_zone_key(camera_name, camera_id or service.cfg.camera.camera_id)
+        existing = list(load_all_zones().get(target_key, []))
+        if index >= len(existing):
+            raise HTTPException(404, "spot not found")
+        existing.pop(index)
+        save_zones(target_key, existing)
+        if service._image_pipeline is not None:
+            service._image_pipeline.refresh_zones()
+        return {"key": target_key, "zones": [z.model_dump() for z in existing]}
 
     return r
 

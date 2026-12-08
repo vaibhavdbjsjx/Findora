@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, ArrowRight, Clock, History, MapPin, Navigation, RefreshCw, Search, Trash2 } from "lucide-react";
-import { deleteSighting, getSightings, pct } from "../api";
+import { AlertCircle, ArrowRight, Clock, Download, History, MapPin, Navigation, RefreshCw, Search, Trash2 } from "lucide-react";
+import { deleteSighting, exportCsvUrl, getSightings, pct } from "../api";
 import { EmptyState, EventBadge, Lightbox, Thumb } from "../components/ui";
 
 const dayLabel = (iso) => {
@@ -89,9 +89,14 @@ export default function HistoryPage() {
           <h1 className="page-title">History</h1>
           <p className="subtitle">Every time FindOra saw your things, newest first.</p>
         </div>
-        <button type="button" className="btn btn-ghost" onClick={refresh} disabled={refreshing}>
-          <RefreshCw size={16} className={refreshing ? "spin" : ""} /> Refresh
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <a className="btn btn-soft" href={exportCsvUrl} download="findora_memories.csv" style={{ minHeight: 38, padding: "0 14px", fontSize: 13 }}>
+            <Download size={15} /> Export CSV
+          </a>
+          <button type="button" className="btn btn-ghost" onClick={refresh} disabled={refreshing}>
+            <RefreshCw size={16} className={refreshing ? "spin" : ""} /> Refresh
+          </button>
+        </div>
       </div>
 
       <div className="toolbar-card">

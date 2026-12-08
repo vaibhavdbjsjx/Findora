@@ -304,6 +304,8 @@ class QueryParser:
         intent = "unknown"
         if re.search(r"\b(help|what can you do|how does (this|it) work|what can i ask)\b", text):
             intent = "help"
+        elif re.search(r"\b(ready to leave|check (my )?essentials|leaving home|am i missing|forgetting anything|leave anything behind|going out)\b", text):
+            intent = "essentials"
         elif re.search(r"\bhow (many|often)\b|\bnumber of times\b|\bcount\b", text):
             intent = "count"
         elif re.search(r"\b(did|do|have) (i|we) (take|took|carry|carried|bring|brought|grab|grabbed|have|pack|packed)\b|\bwith me\b|\bdo i have\b", text) and labels:

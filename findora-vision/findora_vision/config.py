@@ -167,21 +167,49 @@ class VisionConfig(BaseModel):
 ZONES_FILE = PROJECT_ROOT / "config" / "zones.yaml"
 
 
-def load_zones(camera_id: str, path: Path = ZONES_FILE) -> list[Zone]:
-    """Zones are stored per camera in config/zones.yaml:  {cam-1: [{name: key hook, box: [...]}, ...]}"""
+def _zones_map(path: Path = ZONES_FILE) -> dict:
     if not path.exists():
-        return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return {}
+    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+
+
+def room_zone_key(camera_name: Optional[str] = None, camera_id: Optional[str] = None) -> str:
+    """Stable key in zones.yaml: prefer normalized room name ('room:living_room') so phone & laptop share spots."""
+    if camera_name and str(camera_name).strip():
+        slug = "_".join(str(camera_name).strip().lower().split())
+        return f"room:{slug}"
+    return (camera_id or "cam-1").strip() or "cam-1"
+
+
+def load_zones(camera_id: str, path: Path = ZONES_FILE) -> list[Zone]:
+    """Zones are stored per camera/room in config/zones.yaml:  {cam-1: [{name: key hook, box: [...]}, ...]}"""
+    data = _zones_map(path)
     return [Zone.model_validate(z) for z in (data.get(camera_id) or [])]
 
 
+def load_zones_for(camera_id: str, camera_name: Optional[str] = None, path: Path = ZONES_FILE) -> list[Zone]:
+    """Look up zones for the room first, falling back to camera_id."""
+    data = _zones_map(path)
+    if camera_name:
+        rkey = room_zone_key(camera_name, camera_id)
+        if rkey in data:
+            return [Zone.model_validate(z) for z in (data.get(rkey) or [])]
+    return [Zone.model_validate(z) for z in (data.get(camera_id) or [])]
+
+
+def load_all_zones(path: Path = ZONES_FILE) -> dict[str, list[Zone]]:
+    data = _zones_map(path)
+    return {k: [Zone.model_validate(z) for z in (v or [])] for k, v in data.items()}
+
+
 def save_zones(camera_id: str, zones: list[Zone], path: Path = ZONES_FILE) -> None:
-    data = {}
-    if path.exists():
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    data[camera_id] = [z.model_dump() for z in zones]
+    data = _zones_map(path)
+    if zones:
+        data[camera_id] = [z.model_dump() for z in zones]
+    else:
+        data.pop(camera_id, None)
     path.parent.mkdir(parents=True, exist_ok=True)
-    header = "# Named places per camera (made with: python -m findora_vision zones). box = [x1, y1, x2, y2] as fractions of the frame.\n"
+    header = "# Named places per room/camera. box = [x1, y1, x2, y2] as fractions of the frame.\n"
     path.write_text(header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 

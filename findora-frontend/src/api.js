@@ -92,7 +92,25 @@ export const getSightings = (limit = 200) =>
 
 export const getStats = () => request("/memory/stats");
 
+export const getCameras = () => request("/memory/cameras").then((d) => d.cameras || []);
+
 export const deleteSighting = (id) => request(`/memory/sightings/${id}`, { method: "DELETE" });
+
+export const getVisionInfo = () => request("/vision/info");
+
+export const getVisionZones = (cameraName = "") =>
+  request(cameraName ? `/vision/zones?camera_name=${encodeURIComponent(cameraName)}` : "/vision/zones");
+
+export const saveVisionZone = (cameraName, name, box, relation = "on") =>
+  postJson("/vision/zones", { camera_name: cameraName, name, box, relation });
+
+export const deleteVisionZone = (index, keyOrCameraName, isKey = true) =>
+  request(`/vision/zones?index=${index}&${isKey ? "key" : "camera_name"}=${encodeURIComponent(keyOrCameraName)}`, {
+    method: "DELETE",
+  });
+
+export const exportCsvUrl = "/memory/export.csv";
+export const exportJsonUrl = "/memory/export.json";
 
 export const ask = (question) =>
   request("/memory/ask", {

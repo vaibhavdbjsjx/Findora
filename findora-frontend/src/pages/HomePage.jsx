@@ -1,11 +1,38 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, ArrowRight, Camera, Clock, KeyRound, Loader2, Map as MapIcon, MapPin, Navigation, RefreshCw, Search, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  Clock,
+  KeyRound,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  Mic,
+  MicOff,
+  Navigation,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { ask, currentUsername, getItems, getStats, pct } from "../api";
 import ItemsMap from "../components/ItemsMap";
 import { AssessmentBadge, EmptyState, Lightbox, Thumb } from "../components/ui";
+import { listenOnce, speakText, speechSupported, stopSpeaking, ttsSupported } from "../voice";
 
-const DEFAULT_SUGGESTIONS = ["Where did I leave my keys?", "Where is my wallet?", "What did I put down today?"];
+const DEFAULT_SUGGESTIONS = ["Where did I leave my keys?", "Check my essentials", "What's on the table?"];
+const ESSENTIALS = [
+  { label: "keys", display: "Keys", icon: "🔑" },
+  { label: "wallet", display: "Wallet", icon: "👛" },
+  { label: "phone", display: "Phone", icon: "📱" },
+  { label: "watch", display: "Watch", icon: "⌚" },
+  { label: "bottle", display: "Bottle", icon: "🧴" },
+];
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -58,6 +85,11 @@ export default function HomePage() {
   const [asking, setAsking] = useState(false);
   const [photo, setPhoto] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceReply, setVoiceReply] = useState(() => localStorage.getItem("voiceReply") !== "false");
+  const stopMicRef = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -83,18 +115,66 @@ export default function HomePage() {
     setRefreshing(false);
   };
 
-  const submit = async (question) => {
-    const q = (question ?? query).trim();
-    if (!q || asking) return;
-    setQuery(q);
-    setAsking(true);
-    try {
-      setAnswer(await ask(q));
-    } catch (err) {
-      setAnswer({ answer: err.message, error: true });
-    } finally {
-      setAsking(false);
+  const submit = useCallback(
+    async (question, fromVoice = false) => {
+      const q = (question ?? query).trim();
+      if (!q || asking) return;
+      setQuery(q);
+      setVoiceError("");
+      setAsking(true);
+      try {
+        const res = await ask(q);
+        setAnswer(res);
+        if ((fromVoice || voiceReply) && ttsSupported && res?.answer) {
+          speakText(res.answer, {
+            onStart: () => setSpeaking(true),
+            onEnd: () => setSpeaking(false),
+          });
+        }
+      } catch (err) {
+        setAnswer({ answer: err.message, error: true });
+      } finally {
+        setAsking(false);
+      }
+    },
+    [asking, query, voiceReply]
+  );
+
+  useEffect(() => () => {
+    stopMicRef.current?.();
+    stopSpeaking();
+  }, []);
+
+  const toggleVoiceReply = () => {
+    const next = !voiceReply;
+    setVoiceReply(next);
+    localStorage.setItem("voiceReply", String(next));
+    if (!next) {
+      stopSpeaking();
+      setSpeaking(false);
     }
+  };
+
+  const toggleMic = () => {
+    if (listening) {
+      stopMicRef.current?.();
+      stopMicRef.current = null;
+      setListening(false);
+      return;
+    }
+    setVoiceError("");
+    stopSpeaking();
+    setSpeaking(false);
+    setListening(true);
+    stopMicRef.current = listenOnce({
+      onInterim: (text) => setQuery(text),
+      onResult: (spoken) => submit(spoken, true),
+      onError: (msg) => setVoiceError(msg),
+      onEnd: () => {
+        setListening(false);
+        stopMicRef.current = null;
+      },
+    });
   };
 
   const closePhoto = useCallback(() => setPhoto(null), []);
@@ -140,12 +220,52 @@ export default function HomePage() {
           }}
         >
           <Search size={20} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Where did I leave my keys?" aria-label="Ask FindOra" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={listening ? "Listening… ask about your keys, wallet, or table" : "Where did I leave my keys?"}
+            aria-label="Ask FindOra"
+          />
+          {speechSupported && (
+            <button
+              type="button"
+              className={`mic-btn ${listening ? "listening" : ""}`}
+              onClick={toggleMic}
+              title={listening ? "Stop listening" : "Ask by voice"}
+              aria-label={listening ? "Stop voice input" : "Ask by voice"}
+            >
+              {listening ? <MicOff size={17} /> : <Mic size={17} />}
+            </button>
+          )}
           <button type="submit" className="btn btn-primary" disabled={asking || !query.trim()}>
             {asking ? <Loader2 size={18} className="spin" /> : <Sparkles size={18} />}
             <span className="hide-xs">Ask</span>
           </button>
         </form>
+
+        <div className="voice-bar">
+          <span>
+            {voiceError ? (
+              <span style={{ color: "#fde68a" }}>{voiceError}</span>
+            ) : speechSupported ? (
+              listening ? "Speak naturally — FindOra will answer as soon as you pause." : "Tip: tap the mic and say “Where did I leave my keys?”"
+            ) : (
+              "Ask in plain English — zero setup needed."
+            )}
+          </span>
+          {ttsSupported && (
+            <button
+              type="button"
+              className="chip"
+              onClick={toggleVoiceReply}
+              style={{ margin: 0, padding: "4px 10px", fontSize: 12 }}
+              title="Automatically read answers aloud"
+            >
+              {voiceReply ? <Volume2 size={13} /> : <VolumeX size={13} />}
+              {voiceReply ? "Voice replies on" : "Voice replies off"}
+            </button>
+          )}
+        </div>
 
         <div className="chips">
           {suggestions.map((s) => (
@@ -166,8 +286,28 @@ export default function HomePage() {
             ) : (
               <span className="empty-icon">{answer.error ? <AlertCircle size={24} /> : <Sparkles size={24} />}</span>
             )}
-            <div>
-              <p style={answer.error ? { color: "var(--danger)" } : undefined}>{answer.answer}</p>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                <p style={answer.error ? { color: "var(--danger)", margin: 0 } : { margin: 0 }}>{answer.answer}</p>
+                {ttsSupported && !answer.error && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-icon borderless"
+                    onClick={() => {
+                      if (speaking) {
+                        stopSpeaking();
+                        setSpeaking(false);
+                      } else {
+                        speakText(answer.answer, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) });
+                      }
+                    }}
+                    title={speaking ? "Stop speaking" : "Read answer aloud"}
+                    aria-label={speaking ? "Stop speaking" : "Read answer aloud"}
+                  >
+                    {speaking ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                  </button>
+                )}
+              </div>
               {evidence?.when_text && (
                 <div className="meta muted" style={{ marginTop: 6 }}>
                   <Clock size={13} /> {evidence.when_text}
@@ -177,6 +317,57 @@ export default function HomePage() {
           </div>
         )}
       </section>
+
+      {items && items.length > 0 && (
+        <section className="essentials-card" aria-label="Leaving home checklist">
+          <div className="row" style={{ justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 8 }}>
+              <ShieldCheck size={19} color="var(--primary)" />
+              <strong style={{ fontSize: 15 }}>Leaving home check</strong>
+              <span className="small muted">
+                · {ESSENTIALS.filter((e) => items.some((it) => (it.category || it.label) === e.label)).length}/{ESSENTIALS.length} essentials seen
+              </span>
+            </div>
+            <button type="button" className="btn btn-soft" style={{ minHeight: 34, padding: "0 12px", fontSize: 13 }} onClick={() => submit("Check my essentials", voiceReply)}>
+              <CheckCircle2 size={15} /> Voice check
+            </button>
+          </div>
+          <div className="essentials-grid">
+            {ESSENTIALS.map((ess) => {
+              const match = items.find((it) => (it.category || it.label) === ess.label);
+              const sg = match?.last_sighting;
+              const status = match?.assessment?.status;
+              const dotColor = !match
+                ? "var(--muted)"
+                : status === "in_hand"
+                  ? "var(--accent)"
+                  : status === "carried_away"
+                    ? "#3b82f6"
+                    : "var(--success)";
+              return (
+                <button
+                  type="button"
+                  key={ess.label}
+                  className="essential-pill"
+                  onClick={() => submit(`Where did I leave my ${ess.label}?`)}
+                  title={match ? `Ask about your ${ess.display}` : `No sighting of ${ess.display} yet`}
+                >
+                  <span style={{ fontSize: 18 }}>{ess.icon}</span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="row" style={{ gap: 6 }}>
+                      <span className="essential-dot" style={{ background: dotColor }} />
+                      <strong style={{ fontSize: 13.5 }}>{ess.display}</strong>
+                    </div>
+                    <div className="small muted" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {sg ? `${sg.where_text} · ${sg.ago_text}` : "Not scanned yet"}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {stats?.memories > 0 && (
         <div className="stats">

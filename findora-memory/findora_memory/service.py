@@ -178,8 +178,10 @@ class MemoryService:
     def where_text(self, sg: Sighting) -> str:
         cam = sg.camera.name if sg.camera else "camera"
         room = f"the {cam}" if not cam.lower().endswith(("camera", "cam", "webcam")) else f"view of the {cam}"
+        hint = (sg.extra or {}).get("surface_hint")
         if sg.anchor and sg.location_text:
-            return f"{sg.location_text} in {room}"
+            loc = f"{sg.location_text} ({hint})" if hint else sg.location_text
+            return f"{loc} in {room}"
         if sg.location_text:
             return f"in {room} ({sg.location_text})"
         return f"in {room}"

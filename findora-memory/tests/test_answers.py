@@ -105,3 +105,16 @@ def test_empty_database(svc):
     a = svc.ask("default", "where are my keys", now=NOW)
     assert "haven't seen your keys" in a["answer"]
     assert "not tracking anything yet" in svc.ask("default", "what items do you track", now=NOW)["answer"]
+
+
+def test_essentials_check_and_surface_hint(svc, day):
+    a = ask(day, "Check my essentials")
+    assert a["intent"] == "essentials"
+    assert "Keys" in a["answer"] and "Wallet" in a["answer"]
+
+    from conftest import event
+    ev = event("keys", "put_down", minutes_ago=0, anchor="table", camera_name="Living Room", now=NOW)
+    ev.extra = {"surface_hint": "near sofa"}
+    svc.ingest(ev)
+    latest = svc.last_seen("default", "keys")
+    assert latest is not None and "on the table (near sofa) in the Living Room" == latest["where_text"]

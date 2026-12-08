@@ -201,3 +201,15 @@ def test_api_my_items_roundtrip(tmp_path):
         assert bad.status_code == 422
         assert c.delete("/vision/items/brown_wallet").json() == {"deleted": "brown_wallet"}
         assert c.delete("/vision/items/brown_wallet").status_code == 404
+
+
+def test_room_zones_lookup(tmp_path):
+    from findora_vision.config import load_zones_for, room_zone_key
+
+    p = tmp_path / "zones.yaml"
+    dining_key = room_zone_key("Dining Room", "browser-cam")
+    living_key = room_zone_key("Living Room", "browser-cam")
+    save_zones(dining_key, [Zone(name="Dining Table", box=[0.1, 0.2, 0.9, 0.8])], p)
+    save_zones(living_key, [Zone(name="Coffee Table", box=[0.2, 0.4, 0.8, 0.9])], p)
+    assert [z.name for z in load_zones_for("browser-cam", "Dining Room", p)] == ["Dining Table"]
+    assert [z.name for z in load_zones_for("browser-cam", "Living Room", p)] == ["Coffee Table"]

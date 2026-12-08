@@ -5,6 +5,8 @@ import LoginPage from "./pages/LoginPage";
 import HomePage from "./pages/HomePage";
 import CameraPage from "./pages/CameraPage";
 import HistoryPage from "./pages/HistoryPage";
+import InsightsPage from "./pages/InsightsPage";
+import MyItemsPage from "./pages/MyItemsPage";
 
 // Logged in = a user id from the backend is stored (saveSession on login, clearSession on logout).
 // These are components (not inline expressions) so the login check runs again on every
@@ -39,6 +41,8 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/camera" element={<CameraPage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/insights" element={<InsightsPage />} />
+          <Route path="/my-items" element={<MyItemsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

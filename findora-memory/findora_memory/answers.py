@@ -60,6 +60,29 @@ def answer(svc, s: Session, user_id: str, pq: ParsedQuery, now: datetime) -> dic
     if pq.intent == "help":
         return _out("help", "Ask me about your things in plain English — where you left them, when you put them down, whether you took them with you, or what's on a table or in a room.", pq, known=known)
 
+    if pq.intent == "essentials":
+        if not known:
+            return _out(pq.intent, "I haven't recorded any essentials yet. Show your keys, wallet, phone, bottle, or watch to the camera so I can track them before you head out.", pq, known=known)
+        core = [lbl for lbl in known if (lbl in ("keys", "wallet", "phone", "watch", "bottle") or lbl not in ("glasses", "remote", "bag", "earbuds"))] or known
+        pieces, evidence, confs = [], [], []
+        for lbl in core[:5]:
+            sg = svc.latest(s, user_id, lbl)
+            if not sg:
+                continue
+            disp = name_of(lbl)
+            if sg.event_type == "picked_up":
+                pieces.append(f"{disp}: in hand ({ago(sg)})")
+            elif sg.event_type == "carried_away":
+                pieces.append(f"{disp}: carried away ({ago(sg)})")
+            else:
+                pieces.append(f"{disp}: {svc.where_text(sg)} ({ago(sg)})")
+            d = svc.sighting_dict(sg, now)
+            d["assessment"] = svc.assess(sg, now)
+            evidence.append(d)
+            confs.append(d["assessment"]["confidence"])
+        text = "Quick essentials check: " + "; ".join(pieces) + "." if pieces else "No recent essentials spotted."
+        return _out(pq.intent, text, pq, evidence, max(confs) if confs else 0.7, known=known)
+
     if pq.intent == "list_items":
         if not known:
             return _out(pq.intent, "I'm not tracking anything yet. Pick up your keys or wallet in front of a Findora camera and put them down — I'll remember where.", pq, known=known)

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Camera, Hand, ImageUp, Loader2, MapPin, Navigation, ScanSearch, Sparkles, Video, VideoOff } from "lucide-react";
-import { detectPhoto, pct, visionSocketUrl } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, BookmarkPlus, Camera, Check, Hand, ImageUp, Loader2, MapPin, Navigation, ScanSearch, Sparkles, Trash2, Video, VideoOff, X } from "lucide-react";
+import { deleteVisionZone, detectPhoto, getVisionZones, pct, saveVisionZone, visionSocketUrl } from "../api";
 import { EmptyState, EventBadge } from "../components/ui";
+
+const SPOT_PRESETS = ["Dining Table", "Coffee Table", "Study Desk", "Kitchen Counter", "Nightstand", "Key Hook"];
 
 const STATUS = {
   in_hand: { text: "In hand", color: "#22c55e" },
@@ -37,6 +39,19 @@ function drawResult(canvas, result) {
   const fontPx = Math.max(13, Math.round(canvas.width / 48));
   ctx.lineWidth = lw;
   ctx.font = `700 ${fontPx}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  for (const z of result.zones || []) {
+    const [x1, y1, x2, y2] = z.bbox;
+    ctx.strokeStyle = "rgba(196, 181, 253, 0.72)";
+    ctx.setLineDash([7, 5]);
+    ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(109, 40, 217, 0.85)";
+    const tag = `${z.relation} ${z.name}`;
+    const tw = ctx.measureText(tag).width + 12;
+    ctx.fillRect(x1, y1, tw, fontPx + 6);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(tag, x1 + 6, y1 + fontPx + 1);
+  }
   for (const h of result.hands || []) {
     const [x1, y1, x2, y2] = h.bbox;
     ctx.strokeStyle = "rgba(250, 204, 21, 0.85)";
@@ -96,6 +111,23 @@ export default function CameraPage() {
   const [stats, setStats] = useState("");
   const [photo, setPhoto] = useState(null); // analysed photo (data URL)
   const [busy, setBusy] = useState(false);
+  const [anchors, setAnchors] = useState([]);
+  const [roomZones, setRoomZones] = useState([]);
+  const [markingSpot, setMarkingSpot] = useState(false);
+  const [spotName, setSpotName] = useState("Coffee Table");
+  const [draftBox, setDraftBox] = useState(null); // {x1,y1,x2,y2} in 0..1 fractions
+  const [spotSaving, setSpotSaving] = useState(false);
+  const dragStartRef = useRef(null);
+  const viewerRef = useRef(null);
+
+  const refreshRoomZones = useCallback(async (roomName) => {
+    try {
+      const res = await getVisionZones(roomName);
+      setRoomZones(res.zones || []);
+    } catch {
+      // ignore if vision backend is busy
+    }
+  }, []);
 
   const addEvents = (evs) => {
     if (!evs?.length) return;
@@ -216,6 +248,7 @@ export default function CameraPage() {
             drawResult(ov, r);
           }
           setItems(shownItems(r.items));
+          setAnchors(r.anchors || []);
           addEvents(r.events);
           setStats(`${(r.fps || 0).toFixed(1)} fps · ${Math.round(r.inference_ms || 0)} ms`);
           sendFrame();
@@ -293,11 +326,72 @@ export default function CameraPage() {
     localStorage.setItem("roomName", room);
     localStorage.removeItem("onlyMine"); // setting from an older version
     localStorage.removeItem("lookFor"); // setting from an older version
+    refreshRoomZones(room);
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: "config", hand_only: handOnly, only_registered: onlyMine, camera_name: room }));
     }
-  }, [room, handOnly, onlyMine]);
+  }, [room, handOnly, onlyMine, refreshRoomZones]);
+
+  const toViewerFraction = (e) => {
+    const rect = viewerRef.current?.getBoundingClientRect();
+    if (!rect || !rect.width || !rect.height) return null;
+    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    return { x, y };
+  };
+
+  const handleSpotDown = (e) => {
+    if (!markingSpot) return;
+    const pt = toViewerFraction(e);
+    if (!pt) return;
+    dragStartRef.current = pt;
+    setDraftBox({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
+  };
+
+  const handleSpotMove = (e) => {
+    if (!markingSpot || !dragStartRef.current) return;
+    const pt = toViewerFraction(e);
+    if (!pt) return;
+    const s = dragStartRef.current;
+    setDraftBox({
+      x1: Math.min(s.x, pt.x),
+      y1: Math.min(s.y, pt.y),
+      x2: Math.max(s.x, pt.x),
+      y2: Math.max(s.y, pt.y),
+    });
+  };
+
+  const handleSpotUp = () => {
+    dragStartRef.current = null;
+  };
+
+  const saveSpotBox = async (boxArr, customLabel) => {
+    const cleanName = (customLabel || spotName).trim();
+    if (!cleanName || !boxArr || spotSaving) return;
+    setSpotSaving(true);
+    setError("");
+    try {
+      const relation = cleanName.toLowerCase().includes("cabinet") || cleanName.toLowerCase().includes("drawer") ? "in" : "on";
+      const res = await saveVisionZone(room.trim() || "Living Room", cleanName, boxArr, relation);
+      setRoomZones(res.zones || []);
+      setDraftBox(null);
+      setMarkingSpot(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSpotSaving(false);
+    }
+  };
+
+  const removeSpot = async (index) => {
+    try {
+      const res = await deleteVisionZone(index, room.trim() || "Living Room", false);
+      setRoomZones(res.zones || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
 
   useEffect(() => stopCamera, []);
@@ -363,6 +457,7 @@ export default function CameraPage() {
       setPhoto(r.annotated_jpeg_b64 ? `data:image/jpeg;base64,${r.annotated_jpeg_b64}` : URL.createObjectURL(file));
       const found = shownItems(r.items);
       setItems(found);
+      setAnchors(r.anchors || []);
       addEvents(r.events);
       // Say WHY nothing was saved: not an item FindOra remembers, or not in a hand
       const all = r.items || [];
@@ -392,7 +487,7 @@ export default function CameraPage() {
 
       <div className="split">
         <div className="card">
-          <div className="viewer">
+          <div className="viewer" ref={viewerRef}>
             <video ref={videoRef} autoPlay playsInline muted hidden={!cameraOn} />
             <canvas ref={overlayRef} hidden={!cameraOn} />
             {photo && !cameraOn && <img src={photo} alt="Analysed photo" />}
@@ -400,6 +495,27 @@ export default function CameraPage() {
               <span className="live-pill">
                 <span className="live-dot" /> LIVE · {room}
               </span>
+            )}
+            {markingSpot && (
+              <div
+                className="spot-draw-layer"
+                style={{ touchAction: "none" }}
+                onPointerDown={handleSpotDown}
+                onPointerMove={handleSpotMove}
+                onPointerUp={handleSpotUp}
+              >
+                {draftBox && (
+                  <div
+                    className="spot-draft"
+                    style={{
+                      left: `${draftBox.x1 * 100}%`,
+                      top: `${draftBox.y1 * 100}%`,
+                      width: `${(draftBox.x2 - draftBox.x1) * 100}%`,
+                      height: `${(draftBox.y2 - draftBox.y1) * 100}%`,
+                    }}
+                  />
+                )}
+              </div>
             )}
             {!cameraOn && !photo && (
               <div className="viewer-empty">
@@ -423,9 +539,80 @@ export default function CameraPage() {
             <button type="button" className="btn btn-soft" disabled={busy} onClick={() => fileRef.current?.click()}>
               {busy ? <Loader2 size={17} className="spin" /> : <ImageUp size={17} />} Upload photo
             </button>
+            {(cameraOn || photo) && (
+              <button
+                type="button"
+                className={`btn ${markingSpot ? "btn-primary" : "btn-soft"}`}
+                onClick={() => {
+                  setMarkingSpot((v) => !v);
+                  setDraftBox(null);
+                }}
+                title="Name a specific table, desk, or shelf in this room so FindOra distinguishes tables"
+              >
+                {markingSpot ? <X size={16} /> : <BookmarkPlus size={16} />}
+                {markingSpot ? "Cancel spot" : "Name spot / table"}
+              </button>
+            )}
             <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} hidden />
             {stats && <span className="small muted" style={{ marginLeft: "auto" }}>{stats}</span>}
           </div>
+
+          {markingSpot && (
+            <div className="spot-panel">
+              <div className="row" style={{ justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                <strong style={{ fontSize: 13.5 }}>Name a table or spot in {room}</strong>
+                <span className="small muted">Drag a rectangle on the image or pick a detected surface below.</span>
+              </div>
+              <div className="row" style={{ gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                <input
+                  className="input input-sm"
+                  style={{ width: 185 }}
+                  value={spotName}
+                  onChange={(e) => setSpotName(e.target.value)}
+                  placeholder="e.g. Dining Table"
+                  aria-label="Spot or table name"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ minHeight: 36, padding: "0 14px", fontSize: 13 }}
+                  disabled={!draftBox || draftBox.x2 - draftBox.x1 < 0.03 || spotSaving || !spotName.trim()}
+                  onClick={() => saveSpotBox([draftBox.x1, draftBox.y1, draftBox.x2, draftBox.y2])}
+                >
+                  <Check size={15} /> {spotSaving ? "Saving…" : "Save drawn box"}
+                </button>
+              </div>
+              <div className="chips" style={{ marginTop: 8 }}>
+                {SPOT_PRESETS.map((preset) => (
+                  <button
+                    type="button"
+                    key={preset}
+                    className={`chip ${spotName === preset ? "active" : ""}`}
+                    onClick={() => setSpotName(preset)}
+                    style={{ margin: 0, fontSize: 12, padding: "4px 10px" }}
+                  >
+                    {preset}
+                  </button>
+                ))}
+                {anchors.slice(0, 3).map((a, idx) => (
+                  <button
+                    type="button"
+                    key={`${a.label}-${idx}`}
+                    className="chip"
+                    onClick={() => {
+                      const vw = overlayRef.current?.width || videoRef.current?.videoWidth || 1280;
+                      const vh = overlayRef.current?.height || videoRef.current?.videoHeight || 720;
+                      saveSpotBox([a.bbox[0] / vw, a.bbox[1] / vh, a.bbox[2] / vw, a.bbox[3] / vh], spotName);
+                    }}
+                    style={{ margin: 0, fontSize: 12, padding: "4px 10px", borderColor: "var(--primary-2)" }}
+                    title={`Save detected ${a.display || a.label} as "${spotName}"`}
+                  >
+                    + Use detected {a.display || a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {error && (
             <div className="alert alert-error" style={{ marginTop: 14 }}>
@@ -439,6 +626,25 @@ export default function CameraPage() {
               <MapPin size={16} color="var(--primary-2)" /> Room
               <input className="input input-sm" style={{ width: 160 }} value={room} onChange={(e) => setRoom(e.target.value)} aria-label="Room name" />
             </label>
+            {roomZones.length > 0 && (
+              <div className="row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
+                <span className="small muted">Saved spots in {room}:</span>
+                {roomZones.map((z, idx) => (
+                  <span key={`${z.name}-${idx}`} className="chip" style={{ margin: 0, padding: "3px 9px", fontSize: 12 }}>
+                    {z.relation} {z.name}
+                    <button
+                      type="button"
+                      onClick={() => removeSpot(idx)}
+                      style={{ border: "none", background: "none", cursor: "pointer", padding: 0, marginLeft: 4, display: "inline-flex" }}
+                      title={`Remove ${z.name}`}
+                      aria-label={`Remove spot ${z.name}`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <label className="switch" title="Recommended. Saves an item only when it is in your hand, which avoids most wrong detections.">
               <input type="checkbox" checked={handOnly} onChange={(e) => setHandOnly(e.target.checked)} />
               Only items in my hand (recommended)

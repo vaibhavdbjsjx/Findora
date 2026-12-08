@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Camera, Download, History, Home, LogOut, Share } from "lucide-react";
+import { BarChart3, Camera, Download, History, Home, LogOut, Share } from "lucide-react";
 import { checkSession, currentUsername, logout } from "../api";
 import { canInstall, install, isInstalled, isIos, onInstallChange } from "../install";
 import { Logo } from "./ui";
@@ -64,6 +64,9 @@ export default function AppShell() {
             </NavLink>
             <NavLink to="/history">
               <History size={17} /> History
+            </NavLink>
+            <NavLink to="/insights">
+              <BarChart3 size={17} /> Insights
             </NavLink>
           </nav>
           <div className="user-menu">

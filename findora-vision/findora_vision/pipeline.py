@@ -24,10 +24,10 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from .config import VisionConfig, load_zones, resolve_path
+from .config import VisionConfig, load_zones_for, resolve_path
 from .contracts import DetectionEvent, GeoPoint
 from .detector import Detection, Detector, suppress_cross_class
-from .geometry import expand, iou
+from .geometry import center as box_center, diag as frame_diag, expand, iou, point_box_distance
 from .hands import Hand, build_hand_tracker, merge_hands
 from .interaction import InteractionEngine, ItemEvent, item_is_relevant, near_hand
 from .location import describe_location, zone_boxes
@@ -256,7 +256,8 @@ class FindoraPipeline:
         self.camera_name = camera_name or self.cfg.camera.camera_name
         self.user_id = user_id or self.cfg.memory.user_id
         self.gps: Optional[GeoPoint] = None  # latest device position sent by the app (only if the user allowed it)
-        self.zones = self.cfg.camera.zones if self.camera_id == self.cfg.camera.camera_id else load_zones(self.camera_id)
+        self.zones = []
+        self.refresh_zones()
         self.registry = registry if registry is not None else build_registry(self.cfg, resolve_path)
         self.identities: dict[int, TrackIdentity] = {}
         self._ident_alive: dict[int, float] = {}
@@ -286,6 +287,16 @@ class FindoraPipeline:
 
     def set_hand_only(self, value: bool) -> None:
         self.cfg.interaction.hand_only = bool(value)
+
+    def refresh_zones(self) -> None:
+        """Load named spots for the current room (falling back to camera_id or config zones)."""
+        room_zones = load_zones_for(self.camera_id, self.camera_name)
+        if room_zones:
+            self.zones = room_zones
+        elif self.camera_id == self.cfg.camera.camera_id and self.camera_name == self.cfg.camera.camera_name:
+            self.zones = list(self.cfg.camera.zones)
+        else:
+            self.zones = []
 
     def reset(self) -> None:
         self.tracker.reset()
@@ -456,10 +467,34 @@ class FindoraPipeline:
         h, w = frame.shape[:2]
         pc = self.cfg.privacy
         location = describe_location(ie.box, anchors, w, h, self.zones)
+        surface_hint = None
+        if location.anchor and not any(z.name.lower() == location.anchor for z in (self.zones or [])):
+            # Help distinguish which table/desk when no custom spot is named yet: look for nearby companion furniture
+            anchor_det = next((a for a in anchors if a.label == location.anchor), None)
+            cx, cy = box_center(ie.box)
+            companion = None
+            companion_d = 0.28 * frame_diag(w, h)
+            for a in anchors:
+                if a is anchor_det or a.label == location.anchor:
+                    continue
+                d = point_box_distance(cx, cy, a.box)
+                if d < companion_d:
+                    companion_d = d
+                    companion = a.display or a.label
+            if companion:
+                surface_hint = f"near {companion}"
+            elif anchor_det is not None and (anchor_det.box[2] - anchor_det.box[0]) > 0.35 * max(w, 1):
+                rel_x = (cx - anchor_det.box[0]) / max(anchor_det.box[2] - anchor_det.box[0], 1.0)
+                if rel_x < 0.35:
+                    surface_hint = "left side"
+                elif rel_x > 0.65:
+                    surface_hint = "right side"
         safe = privacy_filter(frame, [f.box for f in faces], pc.blur_faces, self.model_has_faces)
         snapshot = encode_jpeg_b64(safe, pc.jpeg_quality, pc.snapshot_max_width)
         crop = encode_jpeg_b64(crop_with_context(safe, ie.box), pc.jpeg_quality, 480)
         label, display, extra = ie.label, ie.display, {"model": self.detector.model_path.name, "hand_backend": self.hand_backend}
+        if surface_hint:
+            extra["surface_hint"] = surface_hint
         inst_id = ident.item_id if ident is not None else (match.item.id if match is not None and match.item is not None else None)
         inst_name = ident.name if ident is not None else (match.item.name if match is not None and match.item is not None else None)
         inst_cat = ident.category if ident is not None else (match.item.category if match is not None and match.item is not None else None)
