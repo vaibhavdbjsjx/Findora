@@ -319,3 +319,17 @@ def test_dominant_color_name():
     assert _dominant_color_name(blue_img, [0, 0, 80, 80]) == "blue"
     assert _dominant_color_name(red_img, [0, 0, 80, 80]) == "red"
     assert _dominant_color_name(black_img, [0, 0, 80, 80]) == "black"
+
+
+def test_pov_sharpness_and_covered_lens():
+    import cv2
+    from findora_vision.pipeline import _frame_sharpness, _is_lens_blocked
+
+    dark = np.zeros((120, 160, 3), dtype=np.uint8)
+    assert _is_lens_blocked(dark) is True
+
+    textured = np.full((120, 160, 3), 120, dtype=np.uint8)
+    textured[30:90, 40:120] = 240
+    assert _is_lens_blocked(textured) is False
+    blurred = cv2.GaussianBlur(textured, (15, 15), 5.0)
+    assert _frame_sharpness(textured) > _frame_sharpness(blurred)

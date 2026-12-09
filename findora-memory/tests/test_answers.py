@@ -150,3 +150,20 @@ def test_home_journey_rooms_trails_and_anomalies(svc):
     assert len(jr["trails"]) >= 1
     assert jr["trails"][0]["from_room"] == "Study" and jr["trails"][0]["to_room"] == "Living Room"
     assert len(jr["anomalies"]) == 1 and "Study" in jr["anomalies"][0]["message"]
+
+
+def test_pov_storyboard_storage_and_cleanup(svc):
+    from conftest import b64, event, jpeg
+
+    ev = event("keys", "put_down", minutes_ago=0, camera_id="wearable-cam", camera_name="Collar Cam", now=NOW)
+    ev.extra = {
+        "camera_mode": "wearable",
+        "pov_storyboard_b64": [b64(jpeg(80, 60, (100, 40, 20))), b64(jpeg(80, 60, (40, 120, 60)))],
+    }
+    res = svc.ingest(ev)
+    assert res["status"] == "created"
+    last = svc.last_seen("default", "keys")
+    assert last is not None and len(last["pov_urls"]) == 2
+    assert list(svc.media.root.rglob("*_pov.jpg*")) != []
+    assert svc.delete_sighting("default", last["id"]) is True
+    assert list(svc.media.root.rglob("*_pov.jpg*")) == []

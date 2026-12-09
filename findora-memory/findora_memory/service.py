@@ -91,6 +91,26 @@ class MemoryService:
             cam.last_event_at = max(cam.last_event_at or ts, ts)
         return cam
 
+    def _save_pov_storyboard(self, sg: Sighting, raw_frames: Optional[list], when: datetime) -> None:
+        if not raw_frames or not isinstance(raw_frames, list):
+            return
+        old_paths = list((sg.extra or {}).get("pov_paths") or [])
+        saved: list[str] = []
+        for b64_img in raw_frames[:3]:
+            raw = _b64(b64_img) if isinstance(b64_img, str) else None
+            if not raw:
+                continue
+            try:
+                saved.append(self.media.save_image(raw, "pov", when, 480))
+            except MediaError:
+                continue
+        if saved:
+            extra = dict(sg.extra or {})
+            extra["pov_paths"] = saved
+            sg.extra = extra
+            for p in old_paths:
+                self.media.delete(p)
+
     def _save_images(self, sg: Sighting, snapshot: Optional[bytes], crop: Optional[bytes], when: datetime) -> None:
         old = (sg.snapshot_path, sg.crop_path, sg.thumb_path)
         if snapshot:
@@ -108,6 +128,8 @@ class MemoryService:
     def ingest(self, ev: DetectionEvent, snapshot: Optional[bytes] = None, crop: Optional[bytes] = None) -> dict:
         snapshot = snapshot if snapshot is not None else _b64(ev.snapshot_jpeg_b64)
         crop = crop if crop is not None else _b64(ev.crop_jpeg_b64)
+        raw_extra = dict(ev.extra or {})
+        pov_frames = raw_extra.pop("pov_storyboard_b64", None)
         ts = to_db(ev.timestamp)
         loc = ev.location
         loc_key = loc.anchor or loc.region or ""
@@ -133,6 +155,7 @@ class MemoryService:
                 sg.observations += 1
                 if ev.confidence > sg.confidence + 0.05 and (snapshot or crop):
                     self._save_images(sg, snapshot, crop, ts)
+                    self._save_pov_storyboard(sg, pov_frames, ts)
                     sg.bbox = list(ev.bbox)
                     sg.frame_width, sg.frame_height = ev.frame_width, ev.frame_height
                 sg.confidence = max(sg.confidence, ev.confidence)
@@ -162,9 +185,10 @@ class MemoryService:
                     gps_lon=ev.gps.lon if ev.gps else None,
                     gps_accuracy_m=ev.gps.accuracy_m if ev.gps else None,
                     source=ev.source[:64],
-                    extra=dict(ev.extra or {}),
+                    extra=raw_extra,
                 )
                 self._save_images(sg, snapshot, crop, ts)
+                self._save_pov_storyboard(sg, pov_frames, ts)
                 s.add(sg)
                 item.sightings_count = (item.sightings_count or 0) + 1
                 status = "created"
@@ -231,6 +255,7 @@ class MemoryService:
             "snapshot_url": self._url(sg.snapshot_path),
             "crop_url": self._url(sg.crop_path),
             "thumb_url": self._url(sg.thumb_path),
+            "pov_urls": [u for p in ((sg.extra or {}).get("pov_paths") or []) if (u := self._url(p))],
             "when_text": human_when(sg.last_seen, now, self.tz),
             "ago_text": human_ago(sg.last_seen, now),
         }
@@ -513,7 +538,7 @@ class MemoryService:
             sg = s.scalars(select(Sighting).where(Sighting.id == sighting_id, Sighting.user_id == user_id)).first()
             if sg is None:
                 return False
-            for p in (sg.snapshot_path, sg.crop_path, sg.thumb_path):
+            for p in (sg.snapshot_path, sg.crop_path, sg.thumb_path, *((sg.extra or {}).get("pov_paths") or [])):
                 self.media.delete(p)
             item = sg.item
             s.execute(delete(IngestedEvent).where(IngestedEvent.sighting_id == sg.id))
@@ -533,7 +558,7 @@ class MemoryService:
             if ids:
                 s.execute(delete(IngestedEvent).where(IngestedEvent.sighting_id.in_(ids)))
             for sg in rows:
-                for p in (sg.snapshot_path, sg.crop_path, sg.thumb_path):
+                for p in (sg.snapshot_path, sg.crop_path, sg.thumb_path, *((sg.extra or {}).get("pov_paths") or [])):
                     self.media.delete(p)
                 s.delete(sg)
             s.delete(item)
@@ -551,11 +576,16 @@ class MemoryService:
             for item in s.scalars(select(Item)).all():
                 rows = s.scalars(select(Sighting).where(Sighting.item_id == item.id).order_by(Sighting.last_seen.desc())).all()
                 for idx, sg in enumerate(rows):
-                    paths = [sg.snapshot_path, sg.crop_path, sg.thumb_path]
+                    pov_paths = list((sg.extra or {}).get("pov_paths") or [])
+                    paths = [sg.snapshot_path, sg.crop_path, sg.thumb_path, *pov_paths]
                     if idx >= keep and sg.last_seen < cutoff and any(paths):
                         for p in paths:
                             self.media.delete(p)
                         sg.snapshot_path = sg.crop_path = sg.thumb_path = None
+                        if pov_paths:
+                            ex = dict(sg.extra or {})
+                            ex.pop("pov_paths", None)
+                            sg.extra = ex
                         removed += 1
                     else:
                         referenced.update(p for p in paths if p)

@@ -181,6 +181,21 @@ export default function HistoryPage() {
                           <Navigation size={13} /> Open in Maps
                         </a>
                       )}
+                      {r.pov_urls?.length > 1 && (
+                        <div className="pov-strip" aria-label="POV micro-storyboard">
+                          <span className="small muted" style={{ fontSize: 11.5, fontWeight: 700 }}>POV Replay:</span>
+                          {r.pov_urls.map((u, idx) => (
+                            <img
+                              key={u}
+                              src={u}
+                              alt={`POV frame ${idx + 1}`}
+                              className="pov-frame"
+                              loading="lazy"
+                              onClick={() => setPhoto({ src: u, caption: `${r.display_name} — POV step ${idx + 1} of ${r.pov_urls.length}` })}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="when">
                       <div className="row" style={{ gap: 4, justifyContent: "flex-end" }}>

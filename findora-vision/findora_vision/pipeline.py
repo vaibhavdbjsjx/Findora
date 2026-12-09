@@ -39,6 +39,27 @@ from .tracker import ObjectTracker
 log = logging.getLogger("findora.pipeline")
 
 
+def _frame_sharpness(frame: np.ndarray) -> float:
+    """Laplacian variance sharpness score (higher = crisper frame)."""
+    if frame is None or frame.size == 0:
+        return 0.0
+    h, w = frame.shape[:2]
+    if max(h, w) > 480:
+        s = 480.0 / max(h, w)
+        frame = cv2.resize(frame, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+
+def _is_lens_blocked(frame: np.ndarray) -> bool:
+    """Detect covered/pocket collar lens (very dark and virtually flat variance)."""
+    if frame is None or frame.size == 0:
+        return True
+    small = cv2.resize(frame, (64, 48), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small
+    return float(gray.mean()) < 10.0 and float(gray.std()) < 6.0
+
+
 def _dominant_color_name(frame: np.ndarray, box) -> Optional[str]:
     """Infer a concise color tag (black, brown, blue, etc.) from the inner crop of a box."""
     if frame is None or frame.size == 0 or len(box) < 4:
@@ -129,6 +150,7 @@ class FrameResult:
     zoom_passes: int = 0
     zones: list = field(default_factory=list)  # [(name, pixel box, relation)]
     low_light: bool = False
+    pov_status: Optional[str] = None
 
     @property
     def anchors(self) -> list[Detection]:
@@ -145,6 +167,8 @@ class FrameResult:
             if not include_event_images:
                 d.pop("snapshot_jpeg_b64", None)
                 d.pop("crop_jpeg_b64", None)
+                if isinstance(d.get("extra"), dict):
+                    d["extra"].pop("pov_storyboard_b64", None)
             evs.append(d)
         return {
             "frame_index": self.frame_index,
@@ -161,6 +185,7 @@ class FrameResult:
             "total_ms": round(self.total_ms, 1),
             "zoom_passes": self.zoom_passes,
             "low_light": self.low_light,
+            "pov_status": self.pov_status,
         }
 
 
@@ -320,6 +345,8 @@ class FindoraPipeline:
         self._refine_every = self.cfg.detection.refine_interval_seconds
         self.candidates: list[Detection] = []
         self.recent_events: deque = deque(maxlen=50)
+        self._pov_buffer: deque = deque(maxlen=18)
+        self._last_pov_capture: float = -1e9
         self.frame_index = 0
         self.fps = 0.0
         self._last_time: Optional[float] = None
@@ -349,6 +376,8 @@ class FindoraPipeline:
         self.tracker.reset()
         self.engine.reset()
         self.identities.clear()
+        self._pov_buffer.clear()
+        self._last_pov_capture = -1e9
 
     def _prepare(self, frame: np.ndarray) -> tuple[np.ndarray, bool]:
         dc = self.cfg.detection
@@ -537,6 +566,31 @@ class FindoraPipeline:
                 elif rel_x > 0.65:
                     surface_hint = "right side"
         safe = privacy_filter(frame, [f.box for f in faces], pc.blur_faces, self.model_has_faces)
+        cur_sharp = _frame_sharpness(frame) if self.cfg.interaction.wearable else 0.0
+        pov_storyboard: list[str] = []
+        if self.cfg.interaction.wearable and self._pov_buffer:
+            window = [entry for entry in self._pov_buffer if (ie.time - 3.2) <= entry[0] <= (ie.time + 0.05)]
+            if window:
+                # For put_down / carried_away, prefer crisp frame slightly before turning away; else sharpest overall
+                prior = [e for e in window if (ie.time - e[0]) >= 0.15] if ie.event_type in ("put_down", "carried_away") else window
+                best_entry = max(prior or window, key=lambda e: e[1])
+                if best_entry[1] > max(cur_sharp * 1.15, 1.0):
+                    buf_frame = cv2.imdecode(np.frombuffer(best_entry[2], dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if buf_frame is not None:
+                        safe = privacy_filter(buf_frame, best_entry[3], pc.blur_faces, self.model_has_faces)
+                if len(window) >= 2:
+                    picks = [window[0], window[len(window) // 2], window[-1]] if len(window) >= 3 else [window[0], window[-1]]
+                    seen_ts = set()
+                    for ts_p, _, jpg_p, fboxes_p in picks:
+                        if ts_p in seen_ts:
+                            continue
+                        seen_ts.add(ts_p)
+                        decoded = cv2.imdecode(np.frombuffer(jpg_p, dtype=np.uint8), cv2.IMREAD_COLOR)
+                        if decoded is not None:
+                            safe_p = privacy_filter(decoded, fboxes_p, pc.blur_faces, self.model_has_faces)
+                            b64_p = encode_jpeg_b64(safe_p, 78, 480)
+                            if b64_p:
+                                pov_storyboard.append(b64_p)
         snapshot = encode_jpeg_b64(safe, pc.jpeg_quality, pc.snapshot_max_width)
         crop = encode_jpeg_b64(crop_with_context(safe, ie.box), pc.jpeg_quality, 480)
         label, display, extra = ie.label, ie.display, {
@@ -549,6 +603,8 @@ class FindoraPipeline:
         color = _dominant_color_name(frame, ie.box)
         if color:
             extra["color"] = color
+        if pov_storyboard:
+            extra["pov_storyboard_b64"] = pov_storyboard
         inst_id = ident.item_id if ident is not None else (match.item.id if match is not None and match.item is not None else None)
         inst_name = ident.name if ident is not None else (match.item.name if match is not None and match.item is not None else None)
         inst_cat = ident.category if ident is not None else (match.item.category if match is not None and match.item is not None else None)
@@ -606,8 +662,18 @@ class FindoraPipeline:
             inst = 1.0 / (now - self._last_time)
             self.fps = inst if self.fps == 0 else 0.85 * self.fps + 0.15 * inst
         self._last_time = now
+        if self.cfg.interaction.wearable and _is_lens_blocked(frame):
+            self.frame_index += 1
+            return FrameResult(
+                self.frame_index, now, frame.shape[1], frame.shape[0], [], [], [], [],
+                0.0, (time.perf_counter() - t0) * 1000.0, 0, [], False, "lens_covered",
+            )
         frame, boosted = self._prepare(frame)
         h, w = frame.shape[:2]
+        pov_status: Optional[str] = None
+        if self.cfg.interaction.wearable:
+            sharpness = _frame_sharpness(frame)
+            pov_status = "motion_blur" if sharpness < 14.0 else ("low_light" if boosted else "sharp")
 
         dets = self.detector.detect(frame)
         inference = self.detector.last_inference_ms
@@ -620,6 +686,18 @@ class FindoraPipeline:
         targets = [d for d in dets if d.kind == "target"]
         anchors = [d for d in dets if d.kind == "anchor"]
         faces = [d for d in dets if d.kind == "face"]
+        if self.cfg.interaction.wearable and (now - self._last_pov_capture) >= 0.12:
+            small = frame
+            if max(h, w) > 720:
+                sc = 720.0 / max(h, w)
+                small = cv2.resize(frame, (max(1, int(w * sc)), max(1, int(h * sc))), interpolation=cv2.INTER_AREA)
+            ok_enc, enc_buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 78])
+            if ok_enc:
+                scale_x = small.shape[1] / max(w, 1)
+                scale_y = small.shape[0] / max(h, 1)
+                scaled_faces = [[f.box[0] * scale_x, f.box[1] * scale_y, f.box[2] * scale_x, f.box[3] * scale_y] for f in faces]
+                self._pov_buffer.append((now, sharpness, enc_buf.tobytes(), scaled_faces))
+                self._last_pov_capture = now
         tracks, removed = self.tracker.update(targets, now)
         self._identify_tracks(frame, tracks, now)
         item_events = self.engine.update(tracks, removed, hands, now, w, h)
@@ -650,7 +728,7 @@ class FindoraPipeline:
                          status, near, t.updated, relevant, inst, ident.score if inst else 0.0, color)
             )
         self.frame_index += 1
-        return FrameResult(self.frame_index, now, w, h, items, dets, hands, events, inference, (time.perf_counter() - t0) * 1000.0, passes, zone_boxes(self.zones, w, h), boosted)
+        return FrameResult(self.frame_index, now, w, h, items, dets, hands, events, inference, (time.perf_counter() - t0) * 1000.0, passes, zone_boxes(self.zones, w, h), boosted, pov_status)
 
     def detect_image(self, frame: np.ndarray, emit: bool = False, hand_only: Optional[bool] = None, timestamp: Optional[float] = None,
                      only_registered: Optional[bool] = None) -> FrameResult:

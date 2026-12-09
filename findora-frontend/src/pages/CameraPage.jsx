@@ -4,7 +4,7 @@ import { AlertCircle, BookmarkPlus, Camera, Cctv, Check, Crosshair, Hand, ImageU
 import { deleteVisionZone, detectPhoto, getVisionZones, pct, saveVisionZone, visionSocketUrl } from "../api";
 import { EmptyState, EventBadge } from "../components/ui";
 import { useScrollReveal } from "../scrollReveal";
-import { playRadarPing } from "../voice";
+import { playRadarPing, speakText, stopSpeaking, ttsSupported } from "../voice";
 
 const SPOT_PRESETS = ["Dining Table", "Coffee Table", "Study Desk", "Kitchen Counter", "Nightstand", "Key Hook"];
 
@@ -128,9 +128,12 @@ export default function CameraPage() {
   const [camMode, setCamMode] = useState(() => (hasFindParam ? "room" : localStorage.getItem("camMode") || "room"));
   const [findTarget, setFindTarget] = useState(() => (hasFindParam ? initialFind.toLowerCase() : ""));
   const [radarSound, setRadarSound] = useState(true);
+  const [povAudio, setPovAudio] = useState(() => localStorage.getItem("povAudio") !== "false");
+  const [povStatus, setPovStatus] = useState("");
   const camModeRef = useRef(camMode);
   const findTargetRef = useRef(findTarget);
   const radarSoundRef = useRef(radarSound);
+  const povAudioRef = useRef(povAudio);
   const lastPingRef = useRef(0);
   const dragStartRef = useRef(null);
   useScrollReveal(`${cameraOn}-${items.length}-${events.length}-${camMode}`);
@@ -273,6 +276,13 @@ export default function CameraPage() {
           setItems(visible);
           setAnchors(r.anchors || []);
           addEvents(r.events);
+          if (r.pov_status) setPovStatus(r.pov_status);
+          else if (camModeRef.current !== "wearable") setPovStatus("");
+          if (camModeRef.current === "wearable" && povAudioRef.current && r.events?.length && ttsSupported) {
+            const first = r.events[0];
+            const act = first.event_type === "picked_up" ? "picked up" : first.event_type === "put_down" ? "put down" : first.event_type === "carried_away" ? "carried away" : "noted";
+            speakText(`Saved: ${first.display_name || first.label} ${act}`);
+          }
           if (target && radarSoundRef.current) {
             const match = visible
               .filter((it) => it.category === target || it.label === target)
@@ -362,6 +372,8 @@ export default function CameraPage() {
     camModeRef.current = camMode;
     findTargetRef.current = isWearable ? "" : findTarget;
     radarSoundRef.current = radarSound;
+    povAudioRef.current = povAudio;
+    localStorage.setItem("povAudio", String(povAudio));
     localStorage.setItem("camMode", camMode);
     localStorage.setItem("roomName", room);
     localStorage.removeItem("onlyMine"); // setting from an older version
@@ -381,7 +393,7 @@ export default function CameraPage() {
         })
       );
     }
-  }, [camMode, room, handOnly, findTarget, radarSound, onlyMine, refreshRoomZones]);
+  }, [camMode, room, handOnly, findTarget, radarSound, povAudio, onlyMine, refreshRoomZones]);
 
   const selectCamMode = (mode) => {
     setCamMode(mode);
@@ -764,8 +776,43 @@ export default function CameraPage() {
 
           <div className="settings">
             {camMode === "wearable" ? (
-              <div className="small muted" style={{ width: "100%" }}>
-                <strong>Collar / Wearable mode:</strong> Tracks items handled in your first-person view while walking. Room table spots & radar scan are reserved for Room CCTV cameras.
+              <div className="radar-banner" style={{ width: "100%", marginTop: 0 }}>
+                <div className="stack" style={{ gap: 4 }}>
+                  <div className="row" style={{ gap: 8 }}>
+                    <Shirt size={16} color="var(--primary)" />
+                    <strong style={{ fontSize: 13.5 }}>Collar POV Co-Pilot</strong>
+                    {cameraOn && povStatus && (
+                      <span className={`badge ${povStatus === "lens_covered" ? "badge-warning" : povStatus === "motion_blur" ? "badge-muted" : "badge-success"}`}>
+                        {povStatus === "lens_covered"
+                          ? "Lens covered — paused"
+                          : povStatus === "motion_blur"
+                            ? "Motion blur — buffering sharp shot"
+                            : povStatus === "low_light"
+                              ? "Low-light POV boost"
+                              : "Sharp POV stream"}
+                      </span>
+                    )}
+                  </div>
+                  <span className="small muted">
+                    Captures crisp 3-second drop-back snapshots + 3-frame POV replay while walking. Fixed room spots stay off.
+                  </span>
+                </div>
+                {ttsSupported && (
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() => {
+                      const next = !povAudio;
+                      setPovAudio(next);
+                      if (!next) stopSpeaking();
+                    }}
+                    style={{ margin: 0, fontSize: 12, padding: "4px 10px" }}
+                    title="Speak brief hands-free confirmation when Collar Cam saves a memory"
+                  >
+                    {povAudio ? <Volume2 size={13} /> : <VolumeX size={13} />}
+                    {povAudio ? "Audio Co-Pilot on" : "Co-Pilot muted"}
+                  </button>
+                )}
               </div>
             ) : (
               <>

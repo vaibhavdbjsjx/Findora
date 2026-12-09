@@ -332,6 +332,20 @@ export default function HomePage() {
                   <Clock size={13} /> {evidence.when_text}
                 </div>
               )}
+              {evidence?.pov_urls?.length > 1 && (
+                <div className="pov-strip">
+                  <span className="small muted" style={{ fontSize: 11.5, fontWeight: 700 }}>POV Replay:</span>
+                  {evidence.pov_urls.map((u, idx) => (
+                    <img
+                      key={u}
+                      src={u}
+                      alt={`POV frame ${idx + 1}`}
+                      className="pov-frame"
+                      onClick={() => setPhoto({ src: u, caption: `${evidence.display_name} — POV step ${idx + 1}` })}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

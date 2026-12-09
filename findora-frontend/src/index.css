@@ -1578,3 +1578,26 @@ img.thumb[role="button"] {
   font-weight: 600;
   margin-bottom: 14px;
 }
+
+.pov-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.pov-frame {
+  width: 52px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1.5px solid var(--border);
+  cursor: zoom-in;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.pov-frame:hover {
+  transform: scale(1.06);
+  border-color: var(--primary);
+}
